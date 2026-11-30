@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#3a2315" />
+      <stop offset="100%" stop-color="#16100c" />
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f6c776" />
+      <stop offset="100%" stop-color="#b97721" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)" />
+  <circle cx="256" cy="256" r="206" fill="none" stroke="url(#gold)" stroke-width="10" opacity="0.55" />
+  <!-- Cowboy Hat Silhouette -->
+  <path d="M174 238 C184 156 210 132 234 142 C248 148 264 148 278 142 C302 132 328 156 338 238 Z" fill="url(#gold)" />
+  <rect x="171" y="220" width="170" height="18" rx="4" fill="#8d2b24" />
+  <path d="M84 248 Q256 292 428 248 Q444 244 432 262 Q256 318 80 262 Q68 244 84 248 Z" fill="url(#gold)" />
+  <!-- Sheriff Star Emblem -->
+  <polygon
+    points="256,308 273,344 313,348 283,375 291,414 256,394 221,414 229,375 199,348 239,344"
+    fill="url(#gold)"
+    stroke="#3b2010"
+    stroke-width="6"
+    stroke-linejoin="round"
+  />
+</svg>

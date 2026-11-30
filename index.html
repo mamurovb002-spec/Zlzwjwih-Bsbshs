@@ -1,0 +1,4041 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Western Imposter</title>
+    <meta name="description" content="A multiplayer 3D Wild West social deduction game set in an atmospheric saloon." />
+    <meta property="og:title" content="Western Imposter" />
+    <meta property="og:description" content="A multiplayer 3D Wild West social deduction game set in an atmospheric saloon." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#16100c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Imposter" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Rye&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+
+    <style>
+      :root {
+        --bg-oak: #16100c;
+        --panel-oak: rgba(24, 17, 12, 0.92);
+        --panel-oak-solid: #1c140e;
+        --border-brass: rgba(217, 155, 67, 0.34);
+        --border-brass-strong: rgba(234, 179, 86, 0.68);
+        --text-ivory: #f6ebd8;
+        --text-muted: #bfa98a;
+        --accent-gold: #e29d38;
+        --accent-gold-hover: #f0ae4a;
+        --accent-crimson: #a82820;
+        --parchment-light: #f3e4c6;
+        --parchment-dark: #dfc392;
+        --ink-dark: #2a1a10;
+        --font-display: 'Rye', Georgia, serif;
+        --font-editorial: 'Playfair Display', Georgia, serif;
+        --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--bg-oak);
+        color: var(--text-ivory);
+        font-family: var(--font-sans);
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #webgl-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        background: radial-gradient(circle at 50% 42%, #3a2315 0%, #1a100a 70%, #0e0906 100%);
+      }
+
+      #webgl-container canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        touch-action: none;
+      }
+
+      #world-overlay {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+        overflow: hidden;
+      }
+
+      /* Floating 3D-projected Nameplates */
+      .player-nameplate {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        transition: opacity 0.2s ease;
+        will-change: transform, left, top;
+      }
+
+      .player-name-tag {
+        padding: 4px 10px;
+        background: rgba(20, 14, 10, 0.86);
+        border: 1px solid rgba(217, 155, 67, 0.35);
+        border-radius: 6px;
+        color: var(--text-ivory);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .player-nameplate.is-active .player-name-tag {
+        background: #332011;
+        border-color: var(--accent-gold);
+        color: #ffdfa8;
+        box-shadow: 0 0 18px rgba(226, 157, 56, 0.45);
+      }
+
+      .player-nameplate.is-kicked .player-name-tag {
+        opacity: 0.45;
+        text-decoration: line-through;
+        border-color: rgba(168, 40, 32, 0.45);
+      }
+
+      .player-nameplate.is-voted .player-name-tag {
+        border-color: #ef4444;
+        background: rgba(65, 16, 14, 0.92);
+        color: #fecaca;
+      }
+
+      .player-sub-label {
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--accent-gold);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+        white-space: nowrap;
+      }
+
+      /* Comic / Western Speech Bubble */
+      .speech-bubble {
+        position: absolute;
+        transform: translate(-50%, -100%) scale(0.8);
+        background: linear-gradient(180deg, #faf0d7 0%, #ead3a4 100%);
+        color: var(--ink-dark);
+        border: 2.5px solid #3a2212;
+        border-radius: 14px;
+        padding: 8px 14px;
+        min-width: 84px;
+        max-width: 210px;
+        text-align: center;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+        opacity: 0;
+        transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+        will-change: transform, opacity, left, top;
+      }
+
+      .speech-bubble.visible {
+        opacity: 1;
+        transform: translate(-50%, -100%) scale(1);
+      }
+
+      .speech-bubble::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        bottom: -10px;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-top: 10px solid #3a2212;
+      }
+
+      .speech-bubble::before {
+        content: '';
+        position: absolute;
+        left: 50%;
+        bottom: -7px;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-top: 8px solid #ead3a4;
+        z-index: 1;
+      }
+
+      .speech-bubble-author {
+        font-size: 10px;
+        font-weight: 700;
+        color: #7c4a21;
+        letter-spacing: 0.03em;
+        margin-bottom: 2px;
+      }
+
+      .speech-bubble-word {
+        font-family: var(--font-editorial);
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.15;
+        color: #1e1108;
+        word-break: break-word;
+      }
+
+      /* HUD Layer */
+      #hud-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 16px 20px;
+      }
+
+      .interactive {
+        pointer-events: auto;
+      }
+
+      /* Top Bar */
+      .top-hud {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand-plate {
+        background: var(--panel-oak);
+        border: 1px solid var(--border-brass);
+        border-radius: 10px;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      }
+
+      .brand-title {
+        font-family: var(--font-display);
+        font-size: 20px;
+        letter-spacing: 0.03em;
+        color: #f3c478;
+        margin: 0;
+        white-space: nowrap;
+      }
+
+      .meta-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .meta-sep {
+        opacity: 0.5;
+      }
+
+      .tabular-num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      /* Buttons & Inputs */
+      .btn {
+        font-family: var(--font-sans);
+        font-size: 14px;
+        font-weight: 600;
+        padding: 10px 18px;
+        min-height: 42px;
+        border-radius: 8px;
+        border: 1px solid var(--border-brass);
+        background: rgba(34, 24, 17, 0.94);
+        color: var(--text-ivory);
+        cursor: pointer;
+        transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: #3a291c;
+        border-color: var(--border-brass-strong);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .btn:focus-visible,
+      .input:focus-visible {
+        outline: 2px solid var(--accent-gold);
+        outline-offset: 2px;
+      }
+
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: linear-gradient(180deg, #dfa042 0%, #b97721 100%);
+        border-color: #f3c16c;
+        color: #1c1108;
+        font-weight: 700;
+        box-shadow: 0 4px 14px rgba(185, 119, 33, 0.35);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: linear-gradient(180deg, #ebb055 0%, #cb8427 100%);
+      }
+
+      .btn-danger {
+        background: linear-gradient(180deg, #b83228 0%, #862018 100%);
+        border-color: #e06157;
+        color: #fff3f1;
+      }
+
+      .btn-danger:hover:not(:disabled) {
+        background: linear-gradient(180deg, #cb3a2f 0%, #9b261d 100%);
+      }
+
+      .btn-sm {
+        min-height: 36px;
+        padding: 7px 14px;
+        font-size: 13px;
+      }
+
+      .input {
+        font-family: var(--font-sans);
+        font-size: 15px;
+        padding: 10px 14px;
+        min-height: 44px;
+        border-radius: 8px;
+        border: 1px solid rgba(217, 155, 67, 0.36);
+        background: rgba(14, 10, 7, 0.9);
+        color: var(--text-ivory);
+        width: 100%;
+        transition: border-color 0.16s ease;
+      }
+
+      .input::placeholder {
+        color: #8f7b62;
+      }
+
+      .input-code {
+        text-transform: uppercase;
+        letter-spacing: 0.24em;
+        font-weight: 700;
+        text-align: center;
+      }
+
+      /* Lobby Panel (Docked cleanly at Saloon Doors without blocking center cowboy) */
+      #lobby-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 12;
+        pointer-events: none;
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-start;
+        padding: 28px;
+      }
+
+      .saloon-card {
+        pointer-events: auto;
+        width: min(420px, calc(100vw - 32px));
+        background: var(--panel-oak);
+        border: 1px solid var(--border-brass);
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      }
+
+      .saloon-card h1 {
+        font-family: var(--font-display);
+        font-size: 30px;
+        line-height: 1.15;
+        color: #f3c478;
+        margin: 0 0 6px 0;
+        text-wrap: balance;
+      }
+
+      .saloon-subtitle {
+        font-size: 14px;
+        line-height: 1.5;
+        color: var(--text-muted);
+        margin: 0 0 18px 0;
+      }
+
+      .field-label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: #dfcba8;
+        margin-bottom: 6px;
+      }
+
+      .divider-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 16px 0;
+        color: #8c775c;
+        font-size: 12px;
+      }
+
+      .divider-row::before,
+      .divider-row::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: rgba(217, 155, 67, 0.2);
+      }
+
+      .join-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+      }
+
+      .error-banner {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: rgba(168, 40, 32, 0.25);
+        border: 1px solid rgba(224, 97, 87, 0.5);
+        color: #fecaca;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+
+      .card-top-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .lang-switch {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px;
+        border-radius: 8px;
+        background: rgba(12, 8, 5, 0.85);
+        border: 1px solid rgba(217, 155, 67, 0.28);
+        gap: 2px;
+      }
+
+      .lang-btn {
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: var(--font-sans);
+        font-size: 12px;
+        font-weight: 700;
+        padding: 6px 10px;
+        min-height: 32px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .lang-btn.active {
+        background: #dfa042;
+        color: #1c1108;
+      }
+
+      .room-code-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: rgba(12, 8, 5, 0.85);
+        border: 1px solid var(--border-brass);
+        margin-bottom: 10px;
+        gap: 10px;
+      }
+
+      .room-code-value {
+        font-family: var(--font-display);
+        font-size: 26px;
+        letter-spacing: 0.2em;
+        color: #f6c776;
+      }
+
+      .share-actions-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .qr-box {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 14px;
+        margin-bottom: 14px;
+        border-radius: 10px;
+        background: #f5ead4;
+        color: #24140a;
+        border: 2px solid #784c24;
+      }
+
+      .qr-box canvas {
+        display: block;
+        width: 156px;
+        height: 156px;
+        image-rendering: pixelated;
+      }
+
+      .qr-caption {
+        font-size: 12px;
+        font-weight: 600;
+        text-align: center;
+        color: #4b2d16;
+      }
+
+      .offline-banner {
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 30;
+        background: #92400e;
+        border: 1px solid #f59e0b;
+        color: #fef3c7;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+        white-space: nowrap;
+      }
+
+      #ios-install-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(10, 6, 4, 0.68);
+      }
+
+      .ios-guide-card {
+        width: min(380px, 92vw);
+        background: var(--panel-oak-solid);
+        border: 1px solid var(--border-brass-strong);
+        border-radius: 12px;
+        padding: 22px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+      }
+
+      .ios-guide-card h3 {
+        font-family: var(--font-display);
+        font-size: 20px;
+        color: #f3c478;
+        margin: 0 0 10px 0;
+      }
+
+      .ios-guide-steps {
+        margin: 0 0 18px 0;
+        padding-left: 18px;
+        font-size: 14px;
+        line-height: 1.65;
+        color: var(--text-ivory);
+      }
+
+      .player-roster {
+        list-style: none;
+        margin: 0 0 16px 0;
+        padding: 0;
+        max-height: 210px;
+        overflow-y: auto;
+        border-top: 1px solid rgba(217, 155, 67, 0.16);
+      }
+
+      .player-roster li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 4px;
+        border-bottom: 1px solid rgba(217, 155, 67, 0.12);
+        font-size: 14px;
+      }
+
+      .roster-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      /* Clues Log (Compact Top-Left Ledger when inside saloon) */
+      .clues-drawer {
+        background: var(--panel-oak);
+        border: 1px solid var(--border-brass);
+        border-radius: 10px;
+        width: min(270px, calc(100vw - 32px));
+        overflow: hidden;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      .clues-drawer-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-bottom: 1px solid rgba(217, 155, 67, 0.18);
+        font-family: var(--font-editorial);
+        font-size: 14px;
+        font-weight: 700;
+        color: #f0c47a;
+      }
+
+      .clues-list {
+        list-style: none;
+        margin: 0;
+        padding: 8px 14px;
+        max-height: 190px;
+        overflow-y: auto;
+        font-size: 13px;
+      }
+
+      .clues-list li {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 5px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      }
+
+      .clues-list li:last-child {
+        border-bottom: none;
+      }
+
+      .clue-speaker {
+        color: var(--text-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .clue-text {
+        font-weight: 700;
+        color: var(--text-ivory);
+        white-space: nowrap;
+      }
+
+      /* Bottom Action Dock */
+      .bottom-dock-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .toast-notice {
+        background: rgba(24, 17, 12, 0.94);
+        border: 1px solid var(--border-brass-strong);
+        color: #ffe3b0;
+        padding: 8px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      }
+
+      .bottom-dock {
+        background: var(--panel-oak);
+        border: 1px solid var(--border-brass);
+        border-radius: 12px;
+        padding: 12px 18px;
+        width: min(760px, calc(100vw - 32px));
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+      }
+
+      .turn-summary {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .timer-readout {
+        font-family: var(--font-editorial);
+        font-size: 26px;
+        font-weight: 700;
+        color: #f3c478;
+        min-width: 54px;
+        text-align: center;
+      }
+
+      .timer-readout.urgent {
+        color: #f87171;
+      }
+
+      .turn-info-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text-ivory);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .turn-info-sub {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .clue-form {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: 1;
+        max-width: 380px;
+      }
+
+      /* Voting Suspect Strip (Accessible Fallback alongside 3D raycast clicking) */
+      .vote-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+
+      /* Parchment Wanted-Poster Modal */
+      #parchment-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(10, 6, 4, 0.58);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease;
+      }
+
+      #parchment-modal.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .wanted-poster {
+        width: min(390px, 92vw);
+        background: radial-gradient(circle at 50% 35%, #f7ebd1 0%, #e4ca9a 72%, #c9a66b 100%);
+        color: var(--ink-dark);
+        border: 3px solid #4d2f18;
+        border-radius: 6px;
+        padding: 26px 24px 22px;
+        text-align: center;
+        position: relative;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), inset 0 0 34px rgba(96, 56, 22, 0.28);
+        transform: translateY(16px) scale(0.96);
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      #parchment-modal.open .wanted-poster {
+        transform: translateY(0) scale(1);
+      }
+
+      .wanted-frame {
+        border: 2px double #5a381d;
+        padding: 18px 14px;
+      }
+
+      .wanted-kicker {
+        font-family: var(--font-display);
+        font-size: 28px;
+        letter-spacing: 0.1em;
+        color: #3a2110;
+        margin: 0 0 6px 0;
+      }
+
+      .wanted-divider {
+        height: 2px;
+        background: #5a381d;
+        margin: 10px auto 16px;
+        width: 78%;
+      }
+
+      .wanted-role-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: #6b4222;
+        margin-bottom: 6px;
+      }
+
+      .wanted-secret {
+        font-family: var(--font-display);
+        font-size: 32px;
+        line-height: 1.15;
+        margin: 8px 0 12px;
+        word-break: break-word;
+      }
+
+      .wanted-secret.is-imposter {
+        color: #9b1c1c;
+      }
+
+      .wanted-secret.is-cowboy {
+        color: #231409;
+      }
+
+      .wanted-note {
+        font-family: var(--font-editorial);
+        font-style: italic;
+        font-size: 14px;
+        line-height: 1.45;
+        color: #4f311b;
+        margin: 0 0 16px 0;
+      }
+
+      .wax-seal {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #c8332b, #7d1510);
+        border: 2px solid #590d0a;
+        color: #f6dcb1;
+        font-family: var(--font-display);
+        font-size: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 10px;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+      }
+
+      /* Results Modal */
+      #results-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 22;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(10, 6, 4, 0.62);
+      }
+
+      .results-card {
+        width: min(500px, 94vw);
+        background: var(--panel-oak-solid);
+        border: 1px solid var(--border-brass-strong);
+        border-radius: 12px;
+        padding: 26px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+      }
+
+      .results-card h2 {
+        font-family: var(--font-display);
+        font-size: 28px;
+        margin: 0 0 6px 0;
+        color: #f4c574;
+        text-wrap: balance;
+      }
+
+      .results-summary {
+        font-size: 15px;
+        line-height: 1.5;
+        color: var(--text-ivory);
+        margin: 0 0 18px 0;
+      }
+
+      .vote-breakdown {
+        list-style: none;
+        margin: 0 0 20px 0;
+        padding: 0;
+        border-top: 1px solid rgba(217, 155, 67, 0.2);
+      }
+
+      .vote-breakdown li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 9px 2px;
+        border-bottom: 1px solid rgba(217, 155, 67, 0.12);
+        font-size: 14px;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      @media (max-width: 760px) {
+        #lobby-overlay {
+          padding: 14px;
+          padding-bottom: max(14px, env(safe-area-inset-bottom));
+          justify-content: center;
+          align-items: flex-end;
+        }
+        .saloon-card {
+          padding: 18px;
+          max-height: 88dvh;
+          overflow-y: auto;
+        }
+        .saloon-card h1 {
+          font-size: 24px;
+        }
+        #hud-layer {
+          padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+        }
+        .bottom-dock {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+          padding: 12px 14px;
+        }
+        .clue-form {
+          max-width: 100%;
+        }
+        .brand-plate {
+          padding: 8px 12px;
+          gap: 8px;
+        }
+        .brand-title {
+          font-size: 16px;
+        }
+        .meta-strip {
+          font-size: 12px;
+        }
+        .btn-sm {
+          min-height: 44px;
+          padding: 8px 14px;
+        }
+        .top-actions {
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="webgl-container"></div>
+    <div id="world-overlay"></div>
+    <div id="offline-banner" class="offline-banner hidden" role="status">Offline — Reconnect to join or host tables</div>
+
+    <!-- Exterior Lobby UI at the Saloon Doors -->
+    <div id="lobby-overlay">
+      <section class="saloon-card" aria-label="Saloon Entry">
+        <div class="card-top-row">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="uz">UZ</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <button type="button" id="pwa-install-lobby-btn" class="btn btn-sm hidden">Install App</button>
+        </div>
+
+        <h1 id="lobby-title">Western Imposter</h1>
+        <p class="saloon-subtitle" id="lobby-subtitle">
+          Step up to the swinging doors. Bluff your way past the posse or unmask the outlaw at the table.
+        </p>
+
+        <div id="lobby-entry-view">
+          <label class="field-label" for="nickname-input" id="nickname-label">Your Cowboy Nickname</label>
+          <input
+            id="nickname-input"
+            class="input"
+            type="text"
+            maxlength="16"
+            placeholder="e.g. Dusty Morgan"
+            autocomplete="off"
+          />
+
+          <div style="margin-top: 14px;">
+            <button id="create-room-btn" class="btn btn-primary" style="width: 100%;">
+              Create Room
+            </button>
+          </div>
+
+          <div class="divider-row" id="or-join-divider">or join an existing table</div>
+
+          <label class="field-label" for="room-code-input" id="room-code-label">4-Letter Room Code</label>
+          <div class="join-row">
+            <input
+              id="room-code-input"
+              class="input input-code"
+              type="text"
+              maxlength="4"
+              placeholder="WXYZ"
+              autocomplete="off"
+            />
+            <button id="join-room-btn" class="btn">Join Room</button>
+          </div>
+        </div>
+
+        <div id="lobby-waiting-view" class="hidden">
+          <div class="room-code-box">
+            <div>
+              <div style="font-size: 12px; color: var(--text-muted);" id="room-code-heading">Room Code</div>
+              <div class="room-code-value" id="display-room-code">----</div>
+            </div>
+            <button id="copy-code-btn" class="btn btn-sm">Copy Code</button>
+          </div>
+
+          <div class="share-actions-row">
+            <button type="button" id="share-invite-btn" class="btn btn-sm">Share Link</button>
+            <button type="button" id="toggle-qr-btn" class="btn btn-sm">Show QR Code</button>
+          </div>
+
+          <div id="qr-panel" class="qr-box hidden">
+            <canvas id="qr-canvas" width="156" height="156"></canvas>
+            <div class="qr-caption" id="qr-caption">Friends can scan with their phone camera to join</div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
+            <span class="field-label" style="margin: 0;" id="roster-heading">Posse at the Doors</span>
+            <span class="roster-meta tabular-num" id="roster-count-label">1 / 4 minimum</span>
+          </div>
+
+          <ul class="player-roster" id="lobby-roster"></ul>
+
+          <div style="display: flex; gap: 10px;">
+            <button id="leave-lobby-btn" class="btn" style="flex: 0 0 auto;">Leave</button>
+            <button id="start-game-btn" class="btn btn-primary" style="flex: 1;" disabled>
+              Start Game
+            </button>
+          </div>
+          <p id="waiting-hint" style="margin: 10px 0 0 0; font-size: 12px; color: var(--text-muted);">
+            Waiting for at least 4 cowboys to gather before stepping inside.
+          </p>
+        </div>
+
+        <div id="lobby-error" class="error-banner hidden" role="alert"></div>
+      </section>
+    </div>
+
+    <!-- In-Game HUD -->
+    <div id="hud-layer" class="hidden">
+      <div class="top-hud">
+        <div style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start;">
+          <div class="brand-plate interactive">
+            <h2 class="brand-title">Western Imposter</h2>
+            <div class="meta-strip tabular-num" id="hud-meta-strip">
+              <span id="hud-room-tag">Room ----</span>
+              <span class="meta-sep">·</span>
+              <span id="hud-phase-tag">Round 1 of 3</span>
+            </div>
+          </div>
+
+          <aside class="clues-drawer interactive hidden" id="clues-drawer">
+            <div class="clues-drawer-header">
+              <span id="clues-drawer-title">Spoken Clues</span>
+              <button id="toggle-clues-btn" class="btn btn-sm" style="min-height: 32px; padding: 3px 10px; font-size: 12px;">
+                Hide
+              </button>
+            </div>
+            <ul class="clues-list" id="clues-history-list"></ul>
+          </aside>
+        </div>
+
+        <div class="top-actions interactive">
+          <button id="pwa-install-hud-btn" class="btn btn-sm hidden">Install App</button>
+          <button id="peek-card-btn" class="btn btn-primary btn-sm hidden">Peek Card</button>
+          <button id="mute-audio-btn" class="btn btn-sm" aria-label="Toggle Sound">Sound On</button>
+        </div>
+      </div>
+
+      <div class="bottom-dock-wrap">
+        <div id="toast-notice" class="toast-notice hidden" role="status"></div>
+
+        <div class="bottom-dock interactive" id="bottom-dock">
+          <div class="turn-summary">
+            <div class="timer-readout tabular-num" id="hud-timer">60s</div>
+            <div style="min-width: 0;">
+              <div class="turn-info-title" id="hud-turn-title">Dealing parchment cards...</div>
+              <div class="turn-info-sub" id="hud-turn-sub">Get ready around the table.</div>
+            </div>
+          </div>
+
+          <form class="clue-form hidden" id="clue-form">
+            <input
+              id="clue-input"
+              class="input"
+              type="text"
+              maxlength="24"
+              placeholder="Type 1 clue word..."
+              autocomplete="off"
+            />
+            <button type="submit" class="btn btn-primary" id="submit-clue-btn">Submit Clue</button>
+          </form>
+
+          <div class="vote-strip hidden" id="vote-strip"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wanted-Poster Parchment Role Reveal Modal -->
+    <div id="parchment-modal" aria-hidden="true">
+      <div class="wanted-poster">
+        <div class="wanted-frame">
+          <div class="wax-seal">W</div>
+          <h3 class="wanted-kicker">WANTED</h3>
+          <div class="wanted-divider"></div>
+          <div class="wanted-role-label" id="parchment-role-label">YOUR SECRET ASSIGNMENT</div>
+          <div class="wanted-secret" id="parchment-secret-text">---</div>
+          <p class="wanted-note" id="parchment-note-text"></p>
+          <button id="close-parchment-btn" class="btn btn-primary" style="width: 100%;">
+            Hide Card
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- iOS Safari Guided Install Sheet -->
+    <div id="ios-install-modal" class="hidden" role="dialog" aria-modal="true">
+      <div class="ios-guide-card">
+        <h3 id="ios-guide-title">Install on iPhone / iPad</h3>
+        <ol class="ios-guide-steps" id="ios-guide-steps">
+          <li>Tap the <strong>Share</strong> icon at the bottom of Safari.</li>
+          <li>Scroll down and choose <strong>Add to Home Screen</strong>.</li>
+          <li>Launch <strong>Imposter</strong> from your home screen anytime.</li>
+        </ol>
+        <button type="button" id="close-ios-guide-btn" class="btn btn-primary" style="width: 100%;">Got It</button>
+      </div>
+    </div>
+
+    <!-- Endgame Results Modal -->
+    <div id="results-overlay" class="hidden" role="dialog" aria-modal="true">
+      <div class="results-card">
+        <h2 id="results-headline">Showdown Complete</h2>
+        <p class="results-summary" id="results-summary"></p>
+
+        <div style="font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;" id="vote-tally-heading">
+          Vote Tally
+        </div>
+        <ul class="vote-breakdown" id="results-votes-list"></ul>
+
+        <div style="display: flex; gap: 10px; justify-content: flex-end;">
+          <button id="results-leave-btn" class="btn">Return to Doors</button>
+          <button id="play-again-btn" class="btn btn-primary hidden">Play Again</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import * as THREE from 'https://esm.sh/three@0.170.0';
+      import { RoomEnvironment } from 'https://esm.sh/three@0.170.0/examples/jsm/environments/RoomEnvironment.js';
+      import { OrbitControls } from 'https://esm.sh/three@0.170.0/examples/jsm/controls/OrbitControls.js';
+
+      // =========================================================================
+      // 1. SECRET WORD BANK (64 Wild West & Classic Deduction Words)
+      // =========================================================================
+      const SECRET_WORDS = [
+        'Cactus', 'Revolver', 'Gold', 'Horse', 'Sheriff', 'Saloon', 'Lasso',
+        'Rattlesnake', 'Stagecoach', 'Dynamite', 'Tumbleweed', 'Spurs', 'Canyon',
+        'Outlaw', 'Bounty', 'Campfire', 'Saddle', 'Whiskey', 'Mustang', 'Bandana',
+        'Horseshoe', 'Coyote', 'Lantern', 'Locomotive', 'Poker', 'Mine', 'Boots',
+        'Harmonica', 'Vulture', 'Stetson', 'Jailbreak', 'Sandstorm', 'Oasis',
+        'Buffalo', 'Telegraph', 'Ranch', 'Wagon', 'Shotgun', 'Holster', 'Trigger',
+        'Mesa', 'Banjo', 'Canteen', 'Chaps', 'Corral', 'Prospector', 'Prairie',
+        'Sundown', 'Rodeo', 'Silver', 'Cowbell', 'Barbed Wire', 'Spittoon',
+        'Gallows', 'Saddlebag', 'Bootlegger', 'Gold Rush', 'Pony Express',
+        'Wanted Poster', 'Sheriff Badge', 'Branding Iron', 'Panning', 'Tequila', 'Vaquero'
+      ];
+
+      const COWBOY_PALETTES = [
+        { name: 'Crimson', shirt: 0xc9b89e, vest: 0x8d2b24, hat: 0x4b2e1b, bandana: 0xa62626, pants: 0x2c3645 },
+        { name: 'Indigo', shirt: 0xd8cdb8, vest: 0x2f3f58, hat: 0x29211b, bandana: 0x3b6088, pants: 0x242830 },
+        { name: 'Sage', shirt: 0xcbc4ae, vest: 0x4c5e41, hat: 0x62452b, bandana: 0xb67b2a, pants: 0x3b3228 },
+        { name: 'Ochre', shirt: 0xdfd3bc, vest: 0x9c6626, hat: 0x382214, bandana: 0x802a1d, pants: 0x2d3033 },
+        { name: 'Charcoal', shirt: 0x9e9589, vest: 0x2c2826, hat: 0x1a1715, bandana: 0x992e2e, pants: 0x1e2022 },
+        { name: 'Terracotta', shirt: 0xe2d0b4, vest: 0xa0462c, hat: 0x543822, bandana: 0x2e5852, pants: 0x362b23 },
+        { name: 'Buckskin', shirt: 0xd4c2a3, vest: 0xb08652, hat: 0x452b17, bandana: 0x6b2c3a, pants: 0x293440 },
+        { name: 'Chestnut', shirt: 0xc8b9a6, vest: 0x61361e, hat: 0x331f12, bandana: 0xc48b2d, pants: 0x25282c }
+      ];
+
+      // =========================================================================
+      // 2. PROCEDURAL WEB AUDIO SYNTHESIZER
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+        ensure() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        playDoorSwing() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(92, now + 0.32);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        }
+        playCardSlide() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const bufferSize = ctx.sampleRate * 0.16;
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1200, now);
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.005, now + 0.16);
+          src.connect(filter).connect(gain).connect(ctx.destination);
+          src.start(now);
+        }
+        playClueThud() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(185, now);
+          osc.frequency.exponentialRampToValueAtTime(68, now + 0.12);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+        playTick() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, now);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+        playVoteClick() {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(240, now + 0.08);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.connect(gain).connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.1);
+        }
+        playShowdownChord(cowboysWon) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const freqs = cowboysWon ? [220, 277.18, 329.63, 440] : [196, 233.08, 293.66, 370];
+          freqs.forEach((f, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, now + idx * 0.04);
+            gain.gain.setValueAtTime(0.09, now + idx * 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now + idx * 0.04);
+            osc.stop(now + 1.25);
+          });
+        }
+      }
+      const sound = new SoundEngine();
+
+      // =========================================================================
+      // 3. PROCEDURAL PBR TEXTURES (Zero External Assets)
+      // =========================================================================
+      function createProceduralTextures(maxAnisotropy) {
+        const makeTexture = (w, h, drawFn, repeatX = 1, repeatY = 1, isColor = true) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          drawFn(ctx, w, h);
+          const tex = new THREE.CanvasTexture(canvas);
+          if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(repeatX, repeatY);
+          tex.anisotropy = maxAnisotropy;
+          tex.needsUpdate = true;
+          return tex;
+        };
+
+        // Weathered Saloon Wood Planks
+        const woodPlanks = makeTexture(512, 512, (ctx, w, h) => {
+          ctx.fillStyle = '#5a3922';
+          ctx.fillRect(0, 0, w, h);
+          const plankCount = 8;
+          const pw = w / plankCount;
+          for (let i = 0; i < plankCount; i++) {
+            const shade = (Math.random() - 0.5) * 26;
+            const r = Math.min(255, Math.max(0, 96 + shade));
+            const g = Math.min(255, Math.max(0, 60 + shade * 0.7));
+            const b = Math.min(255, Math.max(0, 36 + shade * 0.45));
+            ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+            ctx.fillRect(i * pw + 1, 0, pw - 2, h);
+
+            // Wood grain fibers
+            for (let k = 0; k < 42; k++) {
+              ctx.strokeStyle = `rgba(30, 16, 8, ${0.08 + Math.random() * 0.14})`;
+              ctx.lineWidth = 1 + Math.random() * 1.6;
+              ctx.beginPath();
+              const gx = i * pw + 4 + Math.random() * (pw - 8);
+              ctx.moveTo(gx, 0);
+              ctx.bezierCurveTo(
+                gx + (Math.random() - 0.5) * 10, h * 0.33,
+                gx + (Math.random() - 0.5) * 10, h * 0.66,
+                gx + (Math.random() - 0.5) * 6, h
+              );
+              ctx.stroke();
+            }
+
+            // Plank seam & nail heads
+            ctx.fillStyle = '#24140a';
+            ctx.fillRect(i * pw, 0, 2, h);
+            ctx.fillStyle = '#1d120c';
+            for (const ny of [26, h - 26, h * 0.5]) {
+              ctx.beginPath();
+              ctx.arc(i * pw + 8, ny, 2.2, 0, Math.PI * 2);
+              ctx.arc(i * pw + pw - 8, ny, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }, 2, 2, true);
+
+        // Dark Walnut Polished Table Top
+        const tableWood = makeTexture(512, 512, (ctx, w, h) => {
+          const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, w * 0.65);
+          grad.addColorStop(0, '#6e4225');
+          grad.addColorStop(0.7, '#512e18');
+          grad.addColorStop(1, '#3b2010');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          for (let i = 0; i < 12; i++) {
+            const y = (i / 12) * h;
+            ctx.fillStyle = 'rgba(26, 13, 6, 0.38)';
+            ctx.fillRect(0, y, w, 2);
+            for (let g = 0; g < 18; g++) {
+              ctx.strokeStyle = `rgba(30, 14, 6, ${0.08 + Math.random() * 0.14})`;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              const gy = y + Math.random() * (h / 12);
+              ctx.moveTo(0, gy);
+              ctx.quadraticCurveTo(w * 0.5, gy + (Math.random() - 0.5) * 14, w, gy);
+              ctx.stroke();
+            }
+          }
+
+          // Subtle saloon whiskey glass ring stains
+          ctx.strokeStyle = 'rgba(25, 12, 6, 0.24)';
+          ctx.lineWidth = 2.5;
+          for (const [rx, ry, rr] of [[155, 190, 24], [340, 290, 22], [250, 130, 20]]) {
+            ctx.beginPath();
+            ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }, 1, 1, true);
+
+        // Dusty Desert Sand
+        const desertSand = makeTexture(512, 512, (ctx, w, h) => {
+          ctx.fillStyle = '#c4935e';
+          ctx.fillRect(0, 0, w, h);
+          for (let y = 0; y < h; y += 6) {
+            ctx.strokeStyle = `rgba(145, 96, 52, ${0.12 + Math.random() * 0.12})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            for (let x = 0; x <= w; x += 32) {
+              ctx.lineTo(x, y + Math.sin(x * 0.04 + y * 0.08) * 3.5);
+            }
+            ctx.stroke();
+          }
+          for (let i = 0; i < 4200; i++) {
+            const px = Math.random() * w;
+            const py = Math.random() * h;
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(232, 194, 138, 0.24)' : 'rgba(110, 70, 38, 0.22)';
+            ctx.fillRect(px, py, 2, 2);
+          }
+        }, 18, 18, true);
+
+        // Aged Leather
+        const leather = makeTexture(256, 256, (ctx, w, h) => {
+          ctx.fillStyle = '#6f4224';
+          ctx.fillRect(0, 0, w, h);
+          for (let i = 0; i < 1600; i++) {
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(40, 20, 8, 0.16)' : 'rgba(180, 125, 78, 0.1)';
+            ctx.beginPath();
+            ctx.arc(Math.random() * w, Math.random() * h, 1 + Math.random() * 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }, 2, 2, true);
+
+        // Saloon Overhead Sign Texture
+        const saloonSign = makeTexture(512, 160, (ctx, w, h) => {
+          ctx.fillStyle = '#3d2312';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#d49b44';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(10, 10, w - 20, h - 20);
+          ctx.fillStyle = '#f5d799';
+          ctx.font = 'bold 44px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('DUSTY SPUR', w / 2, h * 0.42);
+          ctx.font = 'bold 24px Georgia, serif';
+          ctx.fillStyle = '#e09e40';
+          ctx.fillText('SALOON', w / 2, h * 0.74);
+        }, 1, 1, true);
+        saloonSign.wrapS = THREE.ClampToEdgeWrapping;
+        saloonSign.wrapT = THREE.ClampToEdgeWrapping;
+
+        // 3D Table Parchment Card Texture
+        const parchmentCard = makeTexture(256, 340, (ctx, w, h) => {
+          const grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.8);
+          grad.addColorStop(0, '#f3e3c2');
+          grad.addColorStop(0.75, '#e2c590');
+          grad.addColorStop(1, '#b6894f');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = '#57361c';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(14, 14, w - 28, h - 28);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(22, 22, w - 44, h - 44);
+          ctx.fillStyle = '#3c2210';
+          ctx.font = 'bold 30px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('WANTED', w / 2, 66);
+          ctx.fillStyle = '#734a26';
+          ctx.fillRect(46, 82, w - 92, 3);
+          ctx.font = 'italic 18px Georgia, serif';
+          ctx.fillText('SECRET ROLE', w / 2, 130);
+          // Wax seal
+          ctx.fillStyle = '#8e1b16';
+          ctx.beginPath();
+          ctx.arc(w / 2, h - 76, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#5c0f0c';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.fillStyle = '#f3d49b';
+          ctx.font = 'bold 22px Georgia, serif';
+          ctx.fillText('W', w / 2, h - 68);
+        }, 1, 1, true);
+        parchmentCard.wrapS = THREE.ClampToEdgeWrapping;
+        parchmentCard.wrapT = THREE.ClampToEdgeWrapping;
+
+        return { woodPlanks, tableWood, desertSand, leather, saloonSign, parchmentCard };
+      }
+
+      // =========================================================================
+      // 4. THREE.JS SCENE, BUILDERS & ANIMATION ENGINE
+      // =========================================================================
+      class WesternScene {
+        constructor(container, onSuspectClick, onOwnCardClick) {
+          this.container = container;
+          this.onSuspectClick = onSuspectClick;
+          this.onOwnCardClick = onOwnCardClick;
+          this.mode = 'exterior'; // 'exterior' | 'entering' | 'interior'
+          this.isVoting = false;
+          this.localPlayerId = null;
+          this.hoveredPlayerId = null;
+          this.selectedVoteId = null;
+          this.activeSpeakerId = null;
+          this.revealImposterId = null;
+
+          this.seatCount = 0;
+          this.cowboyActors = new Map(); // playerId -> { group, headGroup, hat, seatAngle, anchorHead, anchorBubble, hitbox, highlightRing, parchmentCard, targetCardPos, targetCardRot }
+          this.lanternLights = [];
+          this.tumbleweeds = [];
+          this.speechBubbles = new Map(); // playerId -> { el, wordEl, authorEl, expiresAt }
+          this.nameplates = new Map(); // playerId -> { el, tagEl, subEl }
+          this.overlayRoot = document.getElementById('world-overlay');
+
+          // Reusable scratch vectors (Zero GC in render loop)
+          this._v3 = new THREE.Vector3();
+          this._v3b = new THREE.Vector3();
+          this._raycaster = new THREE.Raycaster();
+          this._mouse = new THREE.Vector2();
+
+          this.initRenderer();
+          this.initScene();
+          this.buildExterior();
+          this.buildInterior();
+          this.bindEvents();
+
+          this.clock = new THREE.Clock();
+          this.introProgress = 0;
+          this.enterProgress = 0;
+          this.camTargetPos = new THREE.Vector3(0, 3.0, 21.5);
+          this.camTargetLook = new THREE.Vector3(0, 2.2, 6);
+          this.camCurrentLook = new THREE.Vector3(0, 2.2, 6);
+          this.camera.position.copy(this.camTargetPos);
+          this.camera.lookAt(this.camCurrentLook);
+
+          this.tick();
+        }
+
+        initRenderer() {
+          this.isSoftwareGl = (() => {
+            const gl = document.createElement('canvas').getContext('webgl2');
+            if (!gl) return true;
+            const ext = gl.getExtension('WEBGL_debug_renderer_info');
+            const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+            const gpu = String(gl.getParameter(param));
+            gl.getExtension('WEBGL_lose_context')?.loseContext();
+            return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+          })();
+
+          this.renderer = new THREE.WebGLRenderer({
+            antialias: !this.isSoftwareGl,
+            powerPreference: 'high-performance'
+          });
+          this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.08;
+          this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+          this.renderer.setSize(this.container.clientWidth || window.innerWidth, this.container.clientHeight || window.innerHeight);
+          this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          this.container.appendChild(this.renderer.domElement);
+
+          this.camera = new THREE.PerspectiveCamera(
+            48,
+            (this.container.clientWidth || window.innerWidth) / (this.container.clientHeight || window.innerHeight),
+            0.1,
+            240
+          );
+
+          this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+          this.controls.enableDamping = !this.isSoftwareGl;
+          this.controls.dampingFactor = 0.06;
+          this.controls.enablePan = false;
+          this.controls.enabled = false;
+          this.controls.minDistance = 4.2;
+          this.controls.maxDistance = 7.1;
+          this.controls.minPolarAngle = Math.PI * 0.22;
+          this.controls.maxPolarAngle = Math.PI * 0.48;
+          this.updateCameraProjection();
+
+          const maxAniso = this.renderer.capabilities.getMaxAnisotropy ? this.renderer.capabilities.getMaxAnisotropy() : 4;
+          this.textures = createProceduralTextures(Math.min(maxAniso, 8));
+        }
+
+        updateCameraProjection() {
+          const w = this.container.clientWidth || window.innerWidth;
+          const h = this.container.clientHeight || window.innerHeight;
+          const aspect = w / Math.max(1, h);
+          this.camera.aspect = aspect;
+          // Widen vertical FOV slightly on narrow portrait phone screens so all seated cowboys fit
+          this.camera.fov = aspect < 0.85 ? THREE.MathUtils.clamp(48 + (0.85 - aspect) * 38, 48, 64) : 48;
+          this.camera.updateProjectionMatrix();
+          this.controls.maxDistance = aspect < 0.85 ? 7.6 : 7.1;
+          this.renderer.setSize(w, h);
+          this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+        }
+
+        initScene() {
+          this.scene = new THREE.Scene();
+          this.scene.background = new THREE.Color(0x2a1810);
+          this.scene.fog = new THREE.FogExp2(0x3a2114, 0.017);
+
+          const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+          this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+          pmremGenerator.dispose();
+
+          // Warm / Cool Lighting Rig
+          this.hemiLight = new THREE.HemisphereLight(0xf6b27b, 0x3b261b, 0.72);
+          this.scene.add(this.hemiLight);
+
+          this.sunLight = new THREE.DirectionalLight(0xffbe76, 2.2);
+          this.sunLight.position.set(-22, 18, 24);
+          this.sunLight.castShadow = true;
+          this.sunLight.shadow.mapSize.set(1024, 1024);
+          this.sunLight.shadow.camera.near = 2;
+          this.sunLight.shadow.camera.far = 75;
+          this.sunLight.shadow.camera.left = -22;
+          this.sunLight.shadow.camera.right = 22;
+          this.sunLight.shadow.camera.top = 22;
+          this.sunLight.shadow.camera.bottom = -22;
+          this.sunLight.shadow.bias = -0.0005;
+          this.sunLight.shadow.normalBias = 0.02;
+          this.scene.add(this.sunLight);
+
+          // Shared Materials
+          this.matWood = new THREE.MeshStandardMaterial({
+            map: this.textures.woodPlanks,
+            roughness: 0.86,
+            metalness: 0.05
+          });
+          this.matDarkWood = new THREE.MeshStandardMaterial({
+            map: this.textures.woodPlanks,
+            color: 0x6b4b37,
+            roughness: 0.8,
+            metalness: 0.08
+          });
+          this.matTableWood = new THREE.MeshStandardMaterial({
+            map: this.textures.tableWood,
+            roughness: 0.42,
+            metalness: 0.08
+          });
+          this.matSand = new THREE.MeshStandardMaterial({
+            map: this.textures.desertSand,
+            roughness: 0.96,
+            metalness: 0.0
+          });
+          this.matBrass = new THREE.MeshStandardMaterial({
+            color: 0xd9a143,
+            roughness: 0.24,
+            metalness: 0.88
+          });
+          this.matIron = new THREE.MeshStandardMaterial({
+            color: 0x2f2d2c,
+            roughness: 0.45,
+            metalness: 0.78
+          });
+          this.matLeather = new THREE.MeshStandardMaterial({
+            map: this.textures.leather,
+            roughness: 0.74,
+            metalness: 0.05
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // COMPOSITE PROCEDURAL COWBOY (8-12 distinct parts, bottom-center pivot)
+        // -----------------------------------------------------------------------
+        createCowboyCharacter(palette, seated = false) {
+          const group = new THREE.Group();
+
+          const matSkin = new THREE.MeshStandardMaterial({ color: 0xd9a47c, roughness: 0.68, metalness: 0.02 });
+          const matShirt = new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.85, metalness: 0.0 });
+          const matVest = new THREE.MeshStandardMaterial({ map: this.textures.leather, color: palette.vest, roughness: 0.65, metalness: 0.08 });
+          const matPants = new THREE.MeshStandardMaterial({ color: palette.pants, roughness: 0.88, metalness: 0.02 });
+          const matHat = new THREE.MeshStandardMaterial({ color: palette.hat, roughness: 0.72, metalness: 0.04 });
+          const matBandana = new THREE.MeshStandardMaterial({ color: palette.bandana, roughness: 0.82, metalness: 0.0 });
+          const matBoot = new THREE.MeshStandardMaterial({ color: 0x2c1a0e, roughness: 0.55, metalness: 0.12 });
+
+          if (!seated) {
+            // Standing / Walking Cowboy (Exterior Intro)
+            const leftLeg = new THREE.Group();
+            leftLeg.position.set(-0.14, 0.86, 0);
+            const legMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.72, 10), matPants);
+            legMeshL.position.y = -0.36;
+            legMeshL.castShadow = true;
+            const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.28), matBoot);
+            bootL.position.set(0, -0.74, 0.04);
+            bootL.castShadow = true;
+            const spurL = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 12), this.matBrass);
+            spurL.position.set(0, -0.78, -0.11);
+            spurL.rotation.y = Math.PI / 2;
+            leftLeg.add(legMeshL, bootL, spurL);
+
+            const rightLeg = leftLeg.clone();
+            rightLeg.position.set(0.14, 0.86, 0);
+
+            group.add(leftLeg, rightLeg);
+            group.userData.leftLeg = leftLeg;
+            group.userData.rightLeg = rightLeg;
+          } else {
+            // Seated Cowboy Legs
+            const hipY = 0.54;
+            for (const side of [-1, 1]) {
+              const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.46, 10), matPants);
+              thigh.rotation.x = Math.PI / 2;
+              thigh.position.set(side * 0.15, hipY, 0.22);
+              thigh.castShadow = true;
+              const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.44, 10), matPants);
+              calf.position.set(side * 0.15, hipY - 0.24, 0.42);
+              calf.castShadow = true;
+              const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, 0.26), matBoot);
+              boot.position.set(side * 0.15, 0.08, 0.47);
+              boot.castShadow = true;
+              group.add(thigh, calf, boot);
+            }
+          }
+
+          const bodyBaseY = seated ? 0.56 : 0.88;
+
+          // Torso & Shirt
+          const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.58, 12), matShirt);
+          torso.position.y = bodyBaseY + 0.29;
+          torso.castShadow = true;
+          group.add(torso);
+
+          // Leather Vest (slightly wider shell + brass buckle belt)
+          const vest = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.215, 0.48, 12, 1, false, -Math.PI * 0.78, Math.PI * 1.56), matVest);
+          vest.position.y = bodyBaseY + 0.30;
+          vest.rotation.y = Math.PI;
+          vest.castShadow = true;
+          group.add(vest);
+
+          const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 14), matBoot);
+          belt.position.y = bodyBaseY + 0.04;
+          const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.03), this.matBrass);
+          buckle.position.set(0, bodyBaseY + 0.04, 0.22);
+          group.add(belt, buckle);
+
+          // Bandana Collar
+          const bandana = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 8, 16), matBandana);
+          bandana.rotation.x = Math.PI / 2 + 0.15;
+          bandana.position.set(0, bodyBaseY + 0.58, 0.02);
+          const bandanaKnot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.16, 5), matBandana);
+          bandanaKnot.rotation.x = Math.PI;
+          bandanaKnot.position.set(0, bodyBaseY + 0.49, 0.19);
+          group.add(bandana, bandanaKnot);
+
+          // Arms
+          const leftArm = new THREE.Group();
+          leftArm.position.set(-0.29, bodyBaseY + 0.50, 0);
+          const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.48, 8), matShirt);
+          armL.position.y = -0.22;
+          armL.castShadow = true;
+          const handL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), matSkin);
+          handL.position.y = -0.47;
+          leftArm.add(armL, handL);
+
+          const rightArm = leftArm.clone();
+          rightArm.position.set(0.29, bodyBaseY + 0.50, 0);
+
+          if (seated) {
+            leftArm.rotation.x = -0.78;
+            leftArm.rotation.z = -0.18;
+            rightArm.rotation.x = -0.78;
+            rightArm.rotation.z = 0.18;
+          }
+          group.add(leftArm, rightArm);
+          group.userData.leftArm = leftArm;
+          group.userData.rightArm = rightArm;
+
+          // Head Group (pivots for looking at active speaker)
+          const headGroup = new THREE.Group();
+          headGroup.position.set(0, bodyBaseY + 0.64, 0);
+
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), matSkin);
+          head.position.y = 0.15;
+          head.scale.set(0.95, 1.08, 1.0);
+          head.castShadow = true;
+          headGroup.add(head);
+
+          // Eyes & Mustache
+          const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a120d, roughness: 0.3 });
+          for (const sx of [-0.058, 0.058]) {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
+            eye.position.set(sx, 0.17, 0.145);
+            headGroup.add(eye);
+          }
+          const stache = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.028, 0.04), new THREE.MeshStandardMaterial({ color: 0x322014, roughness: 0.9 }));
+          stache.position.set(0, 0.10, 0.155);
+          headGroup.add(stache);
+
+          // Stetson Cowboy Hat (Curved brim + pinched crown + leather hatband)
+          const hatGroup = new THREE.Group();
+          hatGroup.position.set(0, 0.27, 0);
+          const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.024, 22), matHat);
+          brim.scale.set(1.0, 1, 1.15);
+          brim.castShadow = true;
+          const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.165, 0.19, 16), matHat);
+          crown.position.y = 0.095;
+          crown.castShadow = true;
+          const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.169, 0.171, 0.032, 16), matBandana);
+          hatBand.position.y = 0.025;
+          hatGroup.add(brim, crown, hatBand);
+          headGroup.add(hatGroup);
+
+          group.add(headGroup);
+          group.userData.headGroup = headGroup;
+          group.userData.hatGroup = hatGroup;
+
+          // World-space Anchor markers for 2D labels & speech bubbles
+          const anchorHead = new THREE.Object3D();
+          anchorHead.position.set(0, bodyBaseY + 1.24, 0);
+          group.add(anchorHead);
+          group.userData.anchorHead = anchorHead;
+
+          const anchorBubble = new THREE.Object3D();
+          anchorBubble.position.set(0.34, bodyBaseY + 1.06, 0);
+          group.add(anchorBubble);
+          group.userData.anchorBubble = anchorBubble;
+
+          return group;
+        }
+
+        buildExterior() {
+          this.exteriorGroup = new THREE.Group();
+          this.scene.add(this.exteriorGroup);
+
+          // Sky Gradient Dome
+          const skyGeo = new THREE.SphereGeometry(120, 24, 16);
+          const skyMat = new THREE.ShaderMaterial({
+            side: THREE.BackSide,
+            depthWrite: false,
+            uniforms: {
+              topColor: { value: new THREE.Color(0x1f192d) },
+              midColor: { value: new THREE.Color(0x8c3f2b) },
+              bottomColor: { value: new THREE.Color(0xd98043) }
+            },
+            vertexShader: `
+              varying vec3 vWorldPos;
+              void main() {
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+              }
+            `,
+            fragmentShader: `
+              uniform vec3 topColor;
+              uniform vec3 midColor;
+              uniform vec3 bottomColor;
+              varying vec3 vWorldPos;
+              void main() {
+                float h = normalize(vWorldPos).y;
+                vec3 col = mix(bottomColor, midColor, smoothstep(-0.02, 0.22, h));
+                col = mix(col, topColor, smoothstep(0.22, 0.72, h));
+                gl_FragColor = vec4(col, 1.0);
+              }
+            `
+          });
+          this.exteriorGroup.add(new THREE.Mesh(skyGeo, skyMat));
+
+          // Desert Ground Plane
+          const ground = new THREE.Mesh(new THREE.CircleGeometry(115, 48), this.matSand);
+          ground.rotation.x = -Math.PI / 2;
+          ground.receiveShadow = true;
+          this.exteriorGroup.add(ground);
+
+          // Distant Sandstone Mesas
+          const mesaMat = new THREE.MeshStandardMaterial({ color: 0x5c2f1f, roughness: 0.95 });
+          for (const [mx, mz, rx, h] of [
+            [-36, -24, 12, 9], [42, -30, 14, 11], [-48, 12, 10, 7.5], [46, 16, 11, 8.5], [0, -45, 22, 13]
+          ]) {
+            const mesa = new THREE.Mesh(new THREE.CylinderGeometry(rx * 0.62, rx, h, 8), mesaMat);
+            mesa.position.set(mx, h * 0.5 - 0.1, mz);
+            this.exteriorGroup.add(mesa);
+          }
+
+          // Saguaro Cacti (Multi-part)
+          const cactusMat = new THREE.MeshStandardMaterial({ color: 0x3b5e34, roughness: 0.85 });
+          const addCactus = (x, z, scale = 1, rot = 0) => {
+            const cg = new THREE.Group();
+            cg.position.set(x, 0, z);
+            cg.rotation.y = rot;
+            cg.scale.setScalar(scale);
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 2.8, 10), cactusMat);
+            trunk.position.y = 1.4;
+            trunk.castShadow = true;
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), cactusMat);
+            cap.position.y = 2.8;
+            cg.add(trunk, cap);
+            for (const [sx, sy, h] of [[-1, 1.5, 0.9], [1, 1.85, 0.75]]) {
+              const armH = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.5, 8), cactusMat);
+              armH.rotation.z = Math.PI / 2;
+              armH.position.set(sx * 0.35, sy, 0);
+              const armV = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, h, 8), cactusMat);
+              armV.position.set(sx * 0.58, sy + h * 0.5, 0);
+              armV.castShadow = true;
+              const armCap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), cactusMat);
+              armCap.position.set(sx * 0.58, sy + h, 0);
+              cg.add(armH, armV, armCap);
+            }
+            this.exteriorGroup.add(cg);
+          };
+          addCactus(-7.5, 11, 1.05, 0.4);
+          addCactus(8.2, 13.5, 0.9, -0.7);
+          addCactus(-12, 19, 1.2, 1.2);
+          addCactus(13, 21, 1.1, -0.3);
+
+          // Wooden Saloon Exterior Facade & Porch (at z = 4..8)
+          const facade = new THREE.Group();
+          facade.position.set(0, 0, 5.2);
+          this.exteriorGroup.add(facade);
+
+          // Porch Deck & Steps
+          const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.38, 3.2), this.matWood);
+          porchDeck.position.set(0, 0.19, 1.6);
+          porchDeck.receiveShadow = true;
+          porchDeck.castShadow = true;
+          facade.add(porchDeck);
+
+          const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.19, 0.65), this.matWood);
+          step.position.set(0, 0.095, 3.45);
+          step.receiveShadow = true;
+          facade.add(step);
+
+          // Front Wall Left & Right of Doorway
+          const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(4.8, 4.8, 0.35), this.matWood);
+          wallLeft.position.set(-3.5, 2.4, 0);
+          wallLeft.castShadow = true;
+          wallLeft.receiveShadow = true;
+          const wallRight = wallLeft.clone();
+          wallRight.position.x = 3.5;
+
+          const headerWall = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.2, 0.35), this.matWood);
+          headerWall.position.set(0, 3.7, 0);
+          headerWall.castShadow = true;
+
+          // False-front Western parapet & Sign
+          const parapet = new THREE.Mesh(new THREE.BoxGeometry(12.2, 2.0, 0.35), this.matDarkWood);
+          parapet.position.set(0, 5.8, 0);
+          parapet.castShadow = true;
+
+          const signMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(4.8, 1.35, 0.16),
+            new THREE.MeshStandardMaterial({ map: this.textures.saloonSign, roughness: 0.65 })
+          );
+          signMesh.position.set(0, 5.75, 0.24);
+          facade.add(wallLeft, wallRight, headerWall, parapet, signMesh);
+
+          // Porch Roof Overhang & Posts
+          const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.22, 3.4), this.matDarkWood);
+          porchRoof.position.set(0, 3.85, 1.65);
+          porchRoof.rotation.x = 0.08;
+          porchRoof.castShadow = true;
+          facade.add(porchRoof);
+
+          for (const px of [-5.6, -1.6, 1.6, 5.6]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 0.22), this.matDarkWood);
+            post.position.set(px, 2.1, 3.0);
+            post.castShadow = true;
+            facade.add(post);
+          }
+
+          // Warm Glowing Windows on Facade
+          const winGlassMat = new THREE.MeshStandardMaterial({
+            color: 0xffb35c,
+            emissive: 0xff8a2b,
+            emissiveIntensity: 1.4,
+            roughness: 0.2
+          });
+          for (const wx of [-3.4, 3.4]) {
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.7, 0.42), this.matDarkWood);
+            frame.position.set(wx, 2.0, 0);
+            const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.4), winGlassMat);
+            pane.position.set(wx, 2.0, 0.22);
+            facade.add(frame, pane);
+          }
+
+          // Swinging Batwing Saloon Doors (Pivot at left/right doorposts)
+          this.leftDoorPivot = new THREE.Group();
+          this.leftDoorPivot.position.set(-1.05, 1.45, 0.05);
+          const doorWingL = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.55, 0.09), this.matDarkWood);
+          doorWingL.position.x = 0.5;
+          doorWingL.castShadow = true;
+          this.leftDoorPivot.add(doorWingL);
+
+          this.rightDoorPivot = new THREE.Group();
+          this.rightDoorPivot.position.set(1.05, 1.45, 0.05);
+          const doorWingR = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.55, 0.09), this.matDarkWood);
+          doorWingR.position.x = -0.5;
+          doorWingR.castShadow = true;
+          this.rightDoorPivot.add(doorWingR);
+          facade.add(this.leftDoorPivot, this.rightDoorPivot);
+
+          // Porch Lanterns + Whiskey Barrels
+          for (const lx of [-1.45, 1.45]) {
+            const lantern = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.11, 0.09, 0.26, 8),
+              new THREE.MeshStandardMaterial({ color: 0xffd07a, emissive: 0xff9a2e, emissiveIntensity: 2.2 })
+            );
+            lantern.position.set(lx, 3.1, 2.95);
+            facade.add(lantern);
+            const pLight = new THREE.PointLight(0xff9b3d, 4.5, 12, 1.6);
+            pLight.position.set(lx, 3.0, 3.15);
+            facade.add(pLight);
+          }
+
+          for (const [bx, bz] of [[-2.6, 2.3], [2.7, 2.2], [3.3, 2.5]]) {
+            const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.88, 14), this.matDarkWood);
+            barrel.position.set(bx, 0.82, bz);
+            barrel.castShadow = true;
+            facade.add(barrel);
+          }
+
+          // Tumbleweeds drifting gently across trail
+          const twMat = new THREE.MeshStandardMaterial({ color: 0x8d6c44, wireframe: true, roughness: 0.9 });
+          for (let i = 0; i < 3; i++) {
+            const tw = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), twMat);
+            tw.position.set(-14 + i * 9, 0.45, 14 + i * 3);
+            tw.userData.speed = 0.8 + i * 0.3;
+            this.exteriorGroup.add(tw);
+            this.tumbleweeds.push(tw);
+          }
+
+          // Intro Walking Cowboy approaching Saloon Doors
+          this.introCowboy = this.createCowboyCharacter(COWBOY_PALETTES[0], false);
+          this.introCowboy.position.set(0, 0, 17.5);
+          this.introCowboy.rotation.y = Math.PI; // Facing -Z toward the saloon doors
+          this.exteriorGroup.add(this.introCowboy);
+        }
+
+        buildInterior() {
+          this.interiorGroup = new THREE.Group();
+          this.interiorGroup.position.set(0, 0, -4.5);
+          this.scene.add(this.interiorGroup);
+
+          // Floor, Ceiling & Walls (Saloon Room 15x15)
+          const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), this.matWood);
+          floor.rotation.x = -Math.PI / 2;
+          floor.position.y = 0.01;
+          floor.receiveShadow = true;
+          this.interiorGroup.add(floor);
+
+          const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), this.matDarkWood);
+          ceiling.rotation.x = Math.PI / 2;
+          ceiling.position.y = 5.4;
+          this.interiorGroup.add(ceiling);
+
+          // Exposed Ceiling Rafters
+          for (const rz of [-5, -2.5, 0, 2.5, 5]) {
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.28, 0.28), this.matDarkWood);
+            beam.position.set(0, 5.25, rz);
+            this.interiorGroup.add(beam);
+          }
+
+          // Back & Side Walls
+          const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 5.5, 0.3), this.matWood);
+          backWall.position.set(0, 2.75, -7.8);
+          backWall.receiveShadow = true;
+          const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.5, 16), this.matWood);
+          leftWall.position.set(-7.8, 2.75, 0);
+          leftWall.receiveShadow = true;
+          const rightWall = leftWall.clone();
+          rightWall.position.x = 7.8;
+          this.interiorGroup.add(backWall, leftWall, rightWall);
+
+          // Saloon Bar Counter along Back Wall
+          const barCounter = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.18, 1.15), this.matDarkWood);
+          barCounter.position.set(0, 0.59, -5.8);
+          barCounter.castShadow = true;
+          barCounter.receiveShadow = true;
+          const barTop = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.1, 1.3), this.matTableWood);
+          barTop.position.set(0, 1.22, -5.8);
+          this.interiorGroup.add(barCounter, barTop);
+
+          // Back Bar Shelf & Procedurally Lathed Bottles
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 0.5), this.matDarkWood);
+          shelf.position.set(0, 2.2, -7.35);
+          this.interiorGroup.add(shelf);
+
+          const bottleColors = [0x9e4b16, 0x2f6b36, 0xb56d1c, 0x6e241b];
+          for (let i = -3; i <= 3; i++) {
+            const bMat = new THREE.MeshPhysicalMaterial({
+              color: bottleColors[(i + 7) % bottleColors.length],
+              roughness: 0.15,
+              metalness: 0.05,
+              clearcoat: 0.9
+            });
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.34, 10), bMat);
+            body.position.set(i * 0.85, 2.43, -7.35);
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.14, 8), bMat);
+            neck.position.set(i * 0.85, 2.66, -7.35);
+            this.interiorGroup.add(body, neck);
+          }
+
+          // Wall Wanted Posters
+          const posterMat = new THREE.MeshStandardMaterial({ map: this.textures.parchmentCard, roughness: 0.85 });
+          for (const [px, py, pz, ry] of [
+            [-7.62, 2.6, -2.0, Math.PI / 2],
+            [-7.62, 2.4, 1.5, Math.PI / 2],
+            [7.62, 2.5, -1.6, -Math.PI / 2],
+            [7.62, 2.7, 1.8, -Math.PI / 2]
+          ]) {
+            const p = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.98), posterMat);
+            p.position.set(px, py, pz);
+            p.rotation.y = ry;
+            this.interiorGroup.add(p);
+          }
+
+          // Centerpiece Large Round Wooden Table
+          this.tableRadius = 2.05;
+          this.tableHeight = 0.92;
+          const tableTop = new THREE.Mesh(
+            new THREE.CylinderGeometry(this.tableRadius, this.tableRadius, 0.12, 36),
+            this.matTableWood
+          );
+          tableTop.position.set(0, this.tableHeight, 0);
+          tableTop.castShadow = true;
+          tableTop.receiveShadow = true;
+
+          const tableRim = new THREE.Mesh(
+            new THREE.TorusGeometry(this.tableRadius, 0.06, 10, 40),
+            this.matDarkWood
+          );
+          tableRim.rotation.x = Math.PI / 2;
+          tableRim.position.set(0, this.tableHeight, 0);
+
+          const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, this.tableHeight - 0.08, 16), this.matDarkWood);
+          pedestal.position.set(0, (this.tableHeight - 0.08) * 0.5, 0);
+          pedestal.castShadow = true;
+
+          const baseFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.12, 20), this.matDarkWood);
+          baseFoot.position.set(0, 0.06, 0);
+
+          // Centerpiece Brass Oil Lamp on Table
+          const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.14, 14), this.matBrass);
+          lampBase.position.set(0, this.tableHeight + 0.13, 0);
+          const lampGlobe = new THREE.Mesh(
+            new THREE.SphereGeometry(0.14, 14, 12),
+            new THREE.MeshStandardMaterial({ color: 0xffdf99, emissive: 0xff9b2f, emissiveIntensity: 2.5, roughness: 0.2 })
+          );
+          lampGlobe.scale.set(0.9, 1.35, 0.9);
+          lampGlobe.position.set(0, this.tableHeight + 0.34, 0);
+
+          this.interiorGroup.add(tableTop, tableRim, pedestal, baseFoot, lampBase, lampGlobe);
+
+          // Hanging Wagon-Wheel Chandelier
+          const chandelier = new THREE.Group();
+          chandelier.position.set(0, 4.15, 0);
+          const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.08, 10, 28), this.matDarkWood);
+          wheelRim.rotation.x = Math.PI / 2;
+          chandelier.add(wheelRim);
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.7, 6), this.matDarkWood);
+            spoke.rotation.z = Math.PI / 2;
+            spoke.rotation.y = a;
+            chandelier.add(spoke);
+
+            const lGlow = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.08, 0.07, 0.2, 8),
+              new THREE.MeshStandardMaterial({ color: 0xffe2a6, emissive: 0xff9d33, emissiveIntensity: 2.4 })
+            );
+            lGlow.position.set(Math.cos(a) * 1.35, 0.15, Math.sin(a) * 1.35);
+            chandelier.add(lGlow);
+          }
+          const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 6), this.matIron);
+          chain.position.y = 0.65;
+          chandelier.add(chain);
+          this.interiorGroup.add(chandelier);
+
+          // Interior Warm Point Lights (Flickering Lanterns)
+          const mainTableLight = new THREE.PointLight(0xffaa4d, 14, 18, 1.45);
+          mainTableLight.position.set(0, 3.65, 0);
+          if (!this.isSoftwareGl) {
+            mainTableLight.castShadow = true;
+            mainTableLight.shadow.mapSize.set(1024, 1024);
+            mainTableLight.shadow.bias = -0.002;
+          }
+          this.interiorGroup.add(mainTableLight);
+          this.lanternLights.push({ light: mainTableLight, base: 14, phase: 0 });
+
+          const barLight = new THREE.PointLight(0xff8e36, 7, 13, 1.5);
+          barLight.position.set(0, 3.1, -5.2);
+          this.interiorGroup.add(barLight);
+          this.lanternLights.push({ light: barLight, base: 7, phase: 2.1 });
+
+          // Container for seated players & chairs
+          this.seatsGroup = new THREE.Group();
+          this.interiorGroup.add(this.seatsGroup);
+        }
+
+        createSaloonChair() {
+          const chair = new THREE.Group();
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.58), this.matDarkWood);
+          seat.position.y = 0.52;
+          seat.castShadow = true;
+          chair.add(seat);
+          for (const [lx, lz] of [[-0.25, -0.23], [0.25, -0.23], [-0.25, 0.23], [0.25, 0.23]]) {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.5, 8), this.matDarkWood);
+            leg.position.set(lx, 0.25, lz);
+            chair.add(leg);
+          }
+          const back = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.06), this.matDarkWood);
+          back.position.set(0, 0.85, -0.25);
+          back.castShadow = true;
+          chair.add(back);
+          return chair;
+        }
+
+        syncPlayers(players, localPlayerId) {
+          this.localPlayerId = localPlayerId;
+          // Clear previous seats
+          while (this.seatsGroup.children.length > 0) {
+            this.seatsGroup.remove(this.seatsGroup.children[0]);
+          }
+          this.cowboyActors.clear();
+          for (const np of this.nameplates.values()) {
+            np.el.remove();
+          }
+          this.nameplates.clear();
+
+          if (!players || players.length === 0) return;
+
+          // Order seats so localPlayer sits at bottom-front (angle = PI/2 in interior XZ, i.e. +Z side facing -Z)
+          const localIndex = Math.max(0, players.findIndex((p) => p.id === localPlayerId));
+          const seatRadius = 2.75;
+          const total = players.length;
+
+          players.forEach((player, idx) => {
+            const relIdx = (idx - localIndex + total) % total;
+            const angle = Math.PI * 0.5 + (relIdx / total) * Math.PI * 2;
+            const sx = Math.cos(angle) * seatRadius;
+            const sz = Math.sin(angle) * seatRadius;
+
+            const seatContainer = new THREE.Group();
+            seatContainer.position.set(sx, 0, sz);
+            // Face toward local table center (0, 0, 0)
+            seatContainer.rotation.y = Math.atan2(-sx, -sz);
+
+            const chair = this.createSaloonChair();
+            seatContainer.add(chair);
+
+            const palette = COWBOY_PALETTES[idx % COWBOY_PALETTES.length];
+            const cowboy = this.createCowboyCharacter(palette, true);
+            cowboy.position.set(0, 0, 0.04);
+            seatContainer.add(cowboy);
+
+            // Voting Highlight Ring on Floor around Chair
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(0.55, 0.68, 28),
+              new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.03;
+            seatContainer.add(ring);
+
+            // Raycast Hitbox covering Seated Cowboy
+            const hitbox = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.45, 0.45, 1.8, 10),
+              new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitbox.position.y = 0.95;
+            hitbox.userData.playerId = player.id;
+            hitbox.layers.set(1);
+            seatContainer.add(hitbox);
+
+            // 3D Wanted-Poster Parchment Card (Starts at table center, slides to player seat)
+            const cardMat = new THREE.MeshStandardMaterial({
+              map: this.textures.parchmentCard,
+              roughness: 0.72,
+              metalness: 0.02
+            });
+            const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.008, 0.50), cardMat);
+            cardMesh.castShadow = true;
+            // Place in interiorGroup coordinates so it slides from center (0, tableHeight+0.07, 0)
+            const targetCardRadius = 1.48;
+            const targetCardPos = new THREE.Vector3(
+              Math.cos(angle) * targetCardRadius,
+              this.tableHeight + 0.07,
+              Math.sin(angle) * targetCardRadius
+            );
+            cardMesh.position.set((Math.random() - 0.5) * 0.14, this.tableHeight + 0.07 + idx * 0.009, (Math.random() - 0.5) * 0.14);
+            cardMesh.rotation.y = Math.random() * 0.5 - 0.25;
+            const targetCardRotY = Math.atan2(Math.cos(angle), Math.sin(angle));
+            if (player.id === localPlayerId) {
+              cardMesh.userData.isOwnCard = true;
+              cardMesh.layers.set(1);
+            }
+            this.seatsGroup.add(cardMesh);
+            this.seatsGroup.add(seatContainer);
+
+            // Create DOM Nameplate
+            const npEl = document.createElement('div');
+            npEl.className = 'player-nameplate';
+            const tagEl = document.createElement('div');
+            tagEl.className = 'player-name-tag';
+            tagEl.textContent = player.name + (player.id === localPlayerId ? ' (You)' : '');
+            const subEl = document.createElement('div');
+            subEl.className = 'player-sub-label';
+            npEl.appendChild(tagEl);
+            npEl.appendChild(subEl);
+            this.overlayRoot.appendChild(npEl);
+            this.nameplates.set(player.id, { el: npEl, tagEl, subEl });
+
+            this.cowboyActors.set(player.id, {
+              player,
+              seatContainer,
+              cowboy,
+              hitbox,
+              ring,
+              cardMesh,
+              targetCardPos,
+              targetCardRotY,
+              seatAngle: angle,
+              anchorHead: cowboy.userData.anchorHead,
+              anchorBubble: cowboy.userData.anchorBubble
+            });
+          });
+        }
+
+        triggerCardDeal() {
+          for (const actor of this.cowboyActors.values()) {
+            actor.cardMesh.position.set((Math.random() - 0.5) * 0.12, this.tableHeight + 0.07, (Math.random() - 0.5) * 0.12);
+          }
+          sound.playCardSlide();
+        }
+
+        showSpeechBubble(playerId, playerName, word) {
+          let entry = this.speechBubbles.get(playerId);
+          if (!entry) {
+            const el = document.createElement('div');
+            el.className = 'speech-bubble';
+            const authorEl = document.createElement('div');
+            authorEl.className = 'speech-bubble-author';
+            const wordEl = document.createElement('div');
+            wordEl.className = 'speech-bubble-word';
+            el.appendChild(authorEl);
+            el.appendChild(wordEl);
+            this.overlayRoot.appendChild(el);
+            entry = { el, authorEl, wordEl, expiresAt: 0 };
+            this.speechBubbles.set(playerId, entry);
+          }
+          entry.authorEl.textContent = playerName;
+          entry.wordEl.textContent = `"${word}"`;
+          entry.expiresAt = performance.now() + 6500;
+          requestAnimationFrame(() => entry.el.classList.add('visible'));
+          sound.playClueThud();
+        }
+
+        clearSpeechBubbles() {
+          for (const entry of this.speechBubbles.values()) {
+            entry.el.remove();
+          }
+          this.speechBubbles.clear();
+        }
+
+        enterSaloon() {
+          if (this.mode === 'interior') return;
+          this.mode = 'entering';
+          this.enterProgress = 0;
+          sound.playDoorSwing();
+        }
+
+        returnToExterior() {
+          this.mode = 'exterior';
+          this.controls.enabled = false;
+          this.isVoting = false;
+          this.selectedVoteId = null;
+          this.revealImposterId = null;
+          this.clearSpeechBubbles();
+          for (const np of this.nameplates.values()) {
+            np.el.style.display = 'none';
+          }
+          this.camTargetPos.set(0, 3.0, 21.5);
+          this.camTargetLook.set(0, 2.2, 6);
+          this.introProgress = 0.85;
+        }
+
+        updateUIState(state) {
+          this.activeSpeakerId = state.currentTurnPlayerId || null;
+          this.isVoting = state.phase === 'voting';
+          this.revealImposterId = state.phase === 'results' ? state.revealImposterId : null;
+
+          for (const [pid, actor] of this.cowboyActors.entries()) {
+            const pState = state.players.find((p) => p.id === pid);
+            if (!pState) continue;
+            actor.player = pState;
+            const isKicked = pState.status === 'kicked';
+            actor.cowboy.visible = !isKicked;
+            actor.hitbox.visible = false; // always invisible raycast proxy
+
+            const np = this.nameplates.get(pid);
+            if (np) {
+              np.el.classList.toggle('is-active', pid === this.activeSpeakerId && state.phase === 'playing');
+              np.el.classList.toggle('is-kicked', isKicked);
+              np.el.classList.toggle('is-voted', this.selectedVoteId === pid && this.isVoting);
+              if (isKicked) {
+                np.subEl.textContent = 'Kicked (AFK)';
+              } else if (state.phase === 'results' && pid === state.revealImposterId) {
+                np.subEl.textContent = 'THE IMPOSTER';
+              } else if (pid === this.activeSpeakerId && state.phase === 'playing') {
+                np.subEl.textContent = 'Speaking...';
+              } else if (this.isVoting && pid !== this.localPlayerId) {
+                np.subEl.textContent = this.selectedVoteId === pid ? 'Your Vote' : 'Click to Vote';
+              } else {
+                np.subEl.textContent = '';
+              }
+            }
+          }
+        }
+
+        bindEvents() {
+          window.addEventListener('resize', () => {
+            this.updateCameraProjection();
+          });
+
+          const dom = this.renderer.domElement;
+          let lastMove = 0;
+          dom.addEventListener('pointermove', (e) => {
+            if (this.mode !== 'interior') return;
+            const now = performance.now();
+            if (now - lastMove < 40) return;
+            lastMove = now;
+            this.updateRaycast(e, false);
+          });
+
+          let downPos = { x: 0, y: 0 };
+          dom.addEventListener('pointerdown', (e) => {
+            downPos = { x: e.clientX, y: e.clientY };
+          });
+          dom.addEventListener('pointerup', (e) => {
+            if (this.mode !== 'interior') return;
+            const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+            if (dist < 8) {
+              this.updateRaycast(e, true);
+            }
+          });
+        }
+
+        updateRaycast(event, isClick) {
+          const rect = this.renderer.domElement.getBoundingClientRect();
+          this._mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+          this._mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+          this._raycaster.layers.set(1);
+          this._raycaster.setFromCamera(this._mouse, this.camera);
+
+          const targets = [];
+          for (const actor of this.cowboyActors.values()) {
+            if (actor.player.status !== 'kicked' && actor.player.id !== this.localPlayerId && this.isVoting) {
+              targets.push(actor.hitbox);
+            }
+            if (actor.player.id === this.localPlayerId) {
+              targets.push(actor.cardMesh);
+            }
+          }
+
+          const hits = this._raycaster.intersectObjects(targets, false);
+          if (hits.length > 0) {
+            const obj = hits[0].object;
+            if (obj.userData.isOwnCard) {
+              this.renderer.domElement.style.cursor = 'pointer';
+              this.hoveredPlayerId = null;
+              if (isClick && this.onOwnCardClick) this.onOwnCardClick();
+              return;
+            }
+            const pid = obj.userData.playerId;
+            if (pid && this.isVoting && pid !== this.localPlayerId) {
+              this.hoveredPlayerId = pid;
+              this.renderer.domElement.style.cursor = 'pointer';
+              if (isClick && this.onSuspectClick) this.onSuspectClick(pid);
+              return;
+            }
+          }
+          this.hoveredPlayerId = null;
+          this.renderer.domElement.style.cursor = this.controls.enabled ? 'grab' : 'default';
+        }
+
+        projectOverlays() {
+          const isInside = this.mode === 'interior';
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          const now = performance.now();
+
+          for (const [pid, actor] of this.cowboyActors.entries()) {
+            const np = this.nameplates.get(pid);
+            if (np) {
+              if (!isInside) {
+                np.el.style.display = 'none';
+              } else {
+                actor.anchorHead.getWorldPosition(this._v3);
+                this._v3.project(this.camera);
+                if (this._v3.z < 1) {
+                  np.el.style.display = 'flex';
+                  np.el.style.left = `${((this._v3.x + 1) * 0.5) * w}px`;
+                  np.el.style.top = `${((-this._v3.y + 1) * 0.5) * h}px`;
+                } else {
+                  np.el.style.display = 'none';
+                }
+              }
+            }
+
+            const bubble = this.speechBubbles.get(pid);
+            if (bubble) {
+              if (!isInside || now > bubble.expiresAt) {
+                bubble.el.classList.remove('visible');
+              } else {
+                actor.anchorBubble.getWorldPosition(this._v3b);
+                this._v3b.project(this.camera);
+                if (this._v3b.z < 1) {
+                  bubble.el.style.left = `${THREE.MathUtils.clamp(((this._v3b.x + 1) * 0.5) * w, 90, w - 90)}px`;
+                  bubble.el.style.top = `${THREE.MathUtils.clamp(((-this._v3b.y + 1) * 0.5) * h, 70, h - 120)}px`;
+                }
+              }
+            }
+          }
+        }
+
+        tick = () => {
+          const dt = Math.min(this.clock.getDelta(), 0.08);
+          const elapsed = this.clock.elapsedTime;
+
+          // Flicker interior warm lanterns gently
+          for (const item of this.lanternLights) {
+            item.light.intensity = item.base + Math.sin(elapsed * 7.5 + item.phase) * 0.8 + Math.sin(elapsed * 13 + item.phase) * 0.4;
+          }
+
+          // Drift tumbleweeds outside
+          if (this.mode !== 'interior') {
+            for (const tw of this.tumbleweeds) {
+              tw.position.x += dt * tw.userData.speed;
+              tw.rotation.z -= dt * tw.userData.speed * 1.4;
+              tw.position.y = 0.45 + Math.abs(Math.sin(elapsed * 2.5 + tw.position.x)) * 0.22;
+              if (tw.position.x > 18) tw.position.x = -18;
+            }
+          }
+
+          // Exterior Intro Walk Cycle toward Saloon Doors
+          if (this.mode === 'exterior') {
+            this.introProgress = Math.min(1, this.introProgress + dt * 0.24);
+            const zStart = 17.5;
+            const zEnd = 9.2;
+            const eased = 1 - Math.pow(1 - this.introProgress, 2.2);
+            this.introCowboy.position.z = THREE.MathUtils.lerp(zStart, zEnd, eased);
+
+            if (this.introProgress < 0.99) {
+              const stride = Math.sin(elapsed * 7.5) * 0.48;
+              this.introCowboy.userData.leftLeg.rotation.x = stride;
+              this.introCowboy.userData.rightLeg.rotation.x = -stride;
+              this.introCowboy.userData.leftArm.rotation.x = -stride * 0.6;
+              this.introCowboy.userData.rightArm.rotation.x = stride * 0.6;
+              this.introCowboy.position.y = Math.abs(Math.sin(elapsed * 7.5)) * 0.04;
+            } else {
+              this.introCowboy.userData.leftLeg.rotation.x = THREE.MathUtils.damp(this.introCowboy.userData.leftLeg.rotation.x, 0, 8, dt);
+              this.introCowboy.userData.rightLeg.rotation.x = THREE.MathUtils.damp(this.introCowboy.userData.rightLeg.rotation.x, 0, 8, dt);
+              this.introCowboy.userData.leftArm.rotation.x = THREE.MathUtils.damp(this.introCowboy.userData.leftArm.rotation.x, 0, 8, dt);
+              this.introCowboy.userData.rightArm.rotation.x = THREE.MathUtils.damp(this.introCowboy.userData.rightArm.rotation.x, 0, 8, dt);
+              this.introCowboy.position.y = 0;
+            }
+
+            // Gentle breeze sway on swinging batwing doors
+            this.leftDoorPivot.rotation.y = Math.sin(elapsed * 1.4) * 0.06;
+            this.rightDoorPivot.rotation.y = -Math.sin(elapsed * 1.4) * 0.06;
+
+            // Cinematic framing behind approaching cowboy toward saloon doors
+            this.camTargetPos.set(1.9, 2.55, this.introCowboy.position.z + 5.2);
+            this.camTargetLook.set(-0.4, 2.15, 5.2);
+            this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.camTargetPos.x, 3.2, dt);
+            this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.camTargetPos.y, 3.2, dt);
+            this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.camTargetPos.z, 3.2, dt);
+            this.camCurrentLook.lerp(this.camTargetLook, 1 - Math.exp(-3.5 * dt));
+            this.camera.lookAt(this.camCurrentLook);
+          }
+
+          // Camera Glide Through Swinging Doors Into Saloon
+          if (this.mode === 'entering') {
+            this.enterProgress = Math.min(1, this.enterProgress + dt * 0.65);
+            const swing = Math.sin(Math.min(1, this.enterProgress * 2.2) * Math.PI) * 1.35;
+            this.leftDoorPivot.rotation.y = -swing;
+            this.rightDoorPivot.rotation.y = swing;
+
+            this.camTargetPos.set(0, 3.35, 1.35);
+            this.camTargetLook.set(0, 1.25, -4.5);
+
+            this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this.camTargetPos.x, 2.8, dt);
+            this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this.camTargetPos.y, 2.8, dt);
+            this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this.camTargetPos.z, 2.8, dt);
+            this.camCurrentLook.lerp(this.camTargetLook, 1 - Math.exp(-3.0 * dt));
+            this.camera.lookAt(this.camCurrentLook);
+
+            if (this.enterProgress >= 1 && this.camera.position.distanceTo(this.camTargetPos) < 0.35) {
+              this.mode = 'interior';
+              this.controls.target.set(0, 1.25, -4.5);
+              this.controls.enabled = true;
+              this.controls.update();
+            }
+          }
+
+          // Interior Table Loop: Card Sliding, Cowboy Gaze & Breathing, Voting Highlights
+          if (this.mode === 'interior') {
+            this.controls.update();
+
+            // Find world position of active speaker for subtle head tracking
+            let speakerPos = null;
+            if (this.activeSpeakerId && this.cowboyActors.has(this.activeSpeakerId)) {
+              const spActor = this.cowboyActors.get(this.activeSpeakerId);
+              speakerPos = spActor.seatContainer.position;
+            }
+
+            for (const [pid, actor] of this.cowboyActors.entries()) {
+              // Slide parchment card from center to player's spot
+              actor.cardMesh.position.x = THREE.MathUtils.damp(actor.cardMesh.position.x, actor.targetCardPos.x, 4.2, dt);
+              actor.cardMesh.position.y = THREE.MathUtils.damp(actor.cardMesh.position.y, actor.targetCardPos.y, 4.2, dt);
+              actor.cardMesh.position.z = THREE.MathUtils.damp(actor.cardMesh.position.z, actor.targetCardPos.z, 4.2, dt);
+              actor.cardMesh.rotation.y = THREE.MathUtils.damp(actor.cardMesh.rotation.y, actor.targetCardRotY, 4.5, dt);
+
+              // Subtle seated idle breathing & head gaze
+              const breathe = Math.sin(elapsed * 1.9 + actor.seatAngle) * 0.012;
+              actor.cowboy.position.y = breathe;
+
+              let desiredHeadYaw = 0;
+              if (speakerPos && pid !== this.activeSpeakerId) {
+                const dx = speakerPos.x - actor.seatContainer.position.x;
+                const dz = speakerPos.z - actor.seatContainer.position.z;
+                const worldYaw = Math.atan2(dx, dz);
+                const seatYaw = Math.atan2(-actor.seatContainer.position.x, -actor.seatContainer.position.z);
+                let diff = worldYaw - seatYaw;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                desiredHeadYaw = THREE.MathUtils.clamp(diff, -0.65, 0.65);
+              }
+              actor.cowboy.userData.headGroup.rotation.y = THREE.MathUtils.damp(
+                actor.cowboy.userData.headGroup.rotation.y,
+                desiredHeadYaw,
+                4.5,
+                dt
+              );
+
+              // Voting / Reveal floor ring feedback
+              let ringOpacity = 0;
+              let ringColor = 0xf59e0b;
+              if (this.revealImposterId === pid) {
+                ringOpacity = 0.85;
+                ringColor = 0xdc2626;
+              } else if (this.selectedVoteId === pid && this.isVoting) {
+                ringOpacity = 0.85;
+                ringColor = 0xef4444;
+              } else if (this.hoveredPlayerId === pid && this.isVoting) {
+                ringOpacity = 0.65;
+                ringColor = 0xfbbf24;
+              } else if (this.activeSpeakerId === pid && !this.isVoting && !this.revealImposterId) {
+                ringOpacity = 0.45;
+                ringColor = 0xf59e0b;
+              }
+              actor.ring.material.color.setHex(ringColor);
+              actor.ring.material.opacity = THREE.MathUtils.damp(actor.ring.material.opacity, ringOpacity, 10, dt);
+            }
+          }
+
+          this.projectOverlays();
+          this.renderer.render(this.scene, this.camera);
+
+          if (this.isSoftwareGl) {
+            const gl = this.renderer.getContext();
+            const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            gl.flush();
+            const poll = () => {
+              const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+              if (state === gl.UNSIGNALED) {
+                setTimeout(poll, 5);
+              } else {
+                gl.deleteSync(sync);
+                setTimeout(this.tick, 80);
+              }
+            };
+            setTimeout(poll, 5);
+          } else {
+            requestAnimationFrame(this.tick);
+          }
+        };
+      }
+
+      // =========================================================================
+      // 5. MULTIPLAYER ENGINE (PeerJS Authoritative Host & Client Sync)
+      // =========================================================================
+      const PEER_PREFIX = 'western-imposter-saloon-';
+
+      const appState = {
+        isHost: false,
+        roomCode: '',
+        myId: '',
+        myName: '',
+        myRole: null, // 'IMPOSTER' | 'COWBOY'
+        myWord: null,
+        hasPeekedInitially: false,
+        game: {
+          phase: 'lobby', // 'lobby' | 'dealing' | 'playing' | 'voting' | 'results'
+          round: 1,
+          maxRounds: 3,
+          players: [], // [{ id, name, status: 'active' | 'kicked' }]
+          turnOrder: [],
+          turnIndex: 0,
+          currentTurnPlayerId: null,
+          turnEndsAt: 0,
+          voteEndsAt: 0,
+          clues: [], // [{ round, playerId, playerName, word }]
+          votes: {}, // { voterId: suspectId }
+          votedPlayerIds: [],
+          winner: null, // 'COWBOYS' | 'IMPOSTER'
+          revealImposterId: null,
+          revealWord: null,
+          notice: ''
+        }
+      };
+
+      let peer = null;
+      let hostConn = null;
+      const clientConns = new Map(); // peerId -> DataConnection (Host only)
+      const hostPrivateSecrets = { imposterId: null, secretWord: null };
+      let hostLoopTimer = null;
+      let uiTickTimer = null;
+      let lastTickSecond = -1;
+
+      // DOM References
+      const lobbyOverlay = document.getElementById('lobby-overlay');
+      const lobbyEntryView = document.getElementById('lobby-entry-view');
+      const lobbyWaitingView = document.getElementById('lobby-waiting-view');
+      const lobbyError = document.getElementById('lobby-error');
+      const nicknameInput = document.getElementById('nickname-input');
+      const roomCodeInput = document.getElementById('room-code-input');
+      const createRoomBtn = document.getElementById('create-room-btn');
+      const joinRoomBtn = document.getElementById('join-room-btn');
+      const displayRoomCode = document.getElementById('display-room-code');
+      const copyCodeBtn = document.getElementById('copy-code-btn');
+      const rosterCountLabel = document.getElementById('roster-count-label');
+      const lobbyRoster = document.getElementById('lobby-roster');
+      const startGameBtn = document.getElementById('start-game-btn');
+      const leaveLobbyBtn = document.getElementById('leave-lobby-btn');
+      const waitingHint = document.getElementById('waiting-hint');
+
+      const hudLayer = document.getElementById('hud-layer');
+      const hudRoomTag = document.getElementById('hud-room-tag');
+      const hudPhaseTag = document.getElementById('hud-phase-tag');
+      const hudTimer = document.getElementById('hud-timer');
+      const hudTurnTitle = document.getElementById('hud-turn-title');
+      const hudTurnSub = document.getElementById('hud-turn-sub');
+      const clueForm = document.getElementById('clue-form');
+      const clueInput = document.getElementById('clue-input');
+      const voteStrip = document.getElementById('vote-strip');
+      const peekCardBtn = document.getElementById('peek-card-btn');
+      const muteAudioBtn = document.getElementById('mute-audio-btn');
+      const cluesDrawer = document.getElementById('clues-drawer');
+      const cluesHistoryList = document.getElementById('clues-history-list');
+      const toggleCluesBtn = document.getElementById('toggle-clues-btn');
+      const toastNotice = document.getElementById('toast-notice');
+
+      const parchmentModal = document.getElementById('parchment-modal');
+      const parchmentRoleLabel = document.getElementById('parchment-role-label');
+      const parchmentSecretText = document.getElementById('parchment-secret-text');
+      const parchmentNoteText = document.getElementById('parchment-note-text');
+      const closeParchmentBtn = document.getElementById('close-parchment-btn');
+
+      const resultsOverlay = document.getElementById('results-overlay');
+      const resultsHeadline = document.getElementById('results-headline');
+      const resultsSummary = document.getElementById('results-summary');
+      const resultsVotesList = document.getElementById('results-votes-list');
+      const playAgainBtn = document.getElementById('play-again-btn');
+      const resultsLeaveBtn = document.getElementById('results-leave-btn');
+
+      // =========================================================================
+      // 6. BILINGUAL I18N (UZ / EN), PWA INSTALL, INVITE LINK & QR CODE
+      // =========================================================================
+      const I18N = {
+        en: {
+          title: 'Western Imposter',
+          subtitle: 'Step up to the swinging doors. Bluff your way past the posse or unmask the outlaw at the table.',
+          nicknameLabel: 'Your Cowboy Nickname',
+          nicknamePlaceholder: 'e.g. Dusty Morgan',
+          createRoom: 'Create Room',
+          orJoin: 'or join an existing table',
+          roomCodeLabel: '4-Letter Room Code',
+          joinRoom: 'Join Room',
+          roomCodeHeading: 'Room Code',
+          copyCode: 'Copy Code',
+          copied: 'Copied!',
+          shareLink: 'Share Link',
+          linkCopied: 'Invite Link Copied!',
+          showQR: 'Show QR Code',
+          hideQR: 'Hide QR Code',
+          qrCaption: 'Friends can scan with their phone camera to join',
+          posseHeading: 'Posse at the Doors',
+          leave: 'Leave',
+          startGame: 'Start Game',
+          installApp: 'Install App',
+          installIOS: 'Install on iPhone',
+          iosTitle: 'Install on iPhone / iPad',
+          iosStep1: 'Tap the Share icon at the bottom of Safari.',
+          iosStep2: 'Scroll down and choose Add to Home Screen.',
+          iosStep3: 'Launch Imposter from your home screen anytime.',
+          gotIt: 'Got It',
+          offlineBanner: 'Offline — Reconnect to join or host tables',
+          spokenClues: 'Spoken Clues',
+          hide: 'Hide',
+          show: 'Show',
+          peekCard: 'Peek Card',
+          soundOn: 'Sound On',
+          muted: 'Muted',
+          submitClue: 'Submit Clue',
+          cluePlaceholder: 'Type 1 clue word...',
+          hideCard: 'Hide Card',
+          voteTally: 'Vote Tally',
+          returnDoors: 'Return to Doors',
+          playAgain: 'Play Again',
+          dealingTitle: 'Dealing Wanted Parchment Cards',
+          dealingSub: 'Look closely at your secret assignment before clues begin.',
+          yourTurnTitle: 'Your Turn — Speak One Clue Word',
+          bluffSub: 'Bluff a single word that fits the table!',
+          cowboySub: 'Type 1 clue word related to the secret word.',
+          waitSub: 'Wait for their clue.',
+          kickedTitle: 'You Were Kicked (AFK)',
+          kickedSub: 'Watch the rest of the showdown from the bar.',
+          voteLocked: 'Vote Locked — Waiting on Posse',
+          votePrompt: 'Click a Cowboy on Screen to Vote!',
+          roleImpLabel: 'YOUR SECRET IDENTITY',
+          roleImpNote: 'You do not know the secret word. Listen closely, drop believable clues, and avoid the gallows.',
+          roleCowboyLabel: 'THE SECRET WORD IS',
+          roleCowboyNote: 'Give one-word clues related to this word. Be clever enough that the Imposter cannot guess it.',
+          cowboysWin: 'Cowboys Win!',
+          imposterWin: 'The Imposter Escaped!'
+        },
+        uz: {
+          title: 'Western Imposter',
+          subtitle: "Saloon eshiklaridan kiring. Do'stlaringiz bilan sirli so'z bo'yicha josusni toping yoki bildirmay aldashga harakat qiling.",
+          nicknameLabel: 'Ismingiz (Nik)',
+          nicknamePlaceholder: 'masalan: Sardor',
+          createRoom: 'Xona Yaratish',
+          orJoin: 'yoki mavjud xonaga kiring',
+          roomCodeLabel: '4 Harfli Xona Kodi',
+          joinRoom: 'Kirish',
+          roomCodeHeading: 'Xona Kodi',
+          copyCode: 'Kodni Nusxalash',
+          copied: 'Nusxalandi!',
+          shareLink: 'Havolani Ulashish',
+          linkCopied: 'Taklif havolasi nusxalandi!',
+          showQR: 'QR Kodni Ko‘rsatish',
+          hideQR: 'QR Kodni Yashirish',
+          qrCaption: "Do'stlaringiz telefon kamerasi bilan skanerlab kirishi mumkin",
+          posseHeading: "Eshik Oldidagi O'yinchilar",
+          leave: 'Chiqish',
+          startGame: "O'yinni Boshlash",
+          installApp: "Ilovani O'rnatish",
+          installIOS: "iPhone'ga O'rnatish",
+          iosTitle: "iPhone / iPad'ga O'rnatish",
+          iosStep1: 'Safari pastki panelidagi Share (Ulashish) tugmasini bosing.',
+          iosStep2: "Pastga tushib Add to Home Screen (Bosh ekranga qo'shish) ni tanlang.",
+          iosStep3: "Shundan so'ng o'yinni bosh ekrandan ilova sifatida ochishingiz mumkin.",
+          gotIt: 'Tushunarli',
+          offlineBanner: "Internet yo'q — ulanish uchun internetni yoqing",
+          spokenClues: "Aytilgan So'zlar",
+          hide: 'Yashirish',
+          show: "Ko'rsatish",
+          peekCard: "Kartani Ko'rish",
+          soundOn: 'Ovoz Yoniq',
+          muted: "Ovoz O'chiq",
+          submitClue: 'Yuborish',
+          cluePlaceholder: "1 ta ishora so'z yozing...",
+          hideCard: 'Kartani Yashirish',
+          voteTally: 'Ovozlar Natijasi',
+          returnDoors: 'Boshiga Qaytish',
+          playAgain: "Qayta O'ynash",
+          dealingTitle: 'Maxfiy Kartalar Tarqatilmoqda',
+          dealingSub: "O'yin boshlanishidan oldin o'z rolingizni ko'rib oling.",
+          yourTurnTitle: "Sizning Navbatingiz — 1 ta So'z Ayting",
+          bluffSub: "Sirli so'zni bilmaysiz — sezdirmay mos so'z yozing!",
+          cowboySub: "Sirli so'zga aloqador 1 ta ishora so'z yozing.",
+          waitSub: "Uning so'z aytishini kuting.",
+          kickedTitle: "Siz Chetlashdingiz (Vaqt Tugadi)",
+          kickedSub: "O'yinning davomini kuzatib turing.",
+          voteLocked: 'Ovozingiz Qabul Qilindi — Boshqalarni Kuting',
+          votePrompt: "Josus deb o'ylagan kovboyga bosing!",
+          roleImpLabel: 'SIZNING MAXFIY ROLINGIZ',
+          roleImpNote: "Siz sirli so'zni bilmaysiz. Boshqalarning ishoralarini tinglab, mos so'z ayting va qo'lga tushmang.",
+          roleCowboyLabel: "MAXFIY SO'Z",
+          roleCowboyNote: "Shu so'zga yaqin 1 ta ishora bering, lekin Josus so'zni topib olmasin.",
+          cowboysWin: "Kovboylar G'olib Bo'ldi!",
+          imposterWin: 'Josus Qochib Ketdi!'
+        }
+      };
+
+      let currentLang = (() => {
+        try {
+          const saved = localStorage.getItem('wi_lang');
+          if (saved === 'uz' || saved === 'en') return saved;
+        } catch {}
+        return 'uz';
+      })();
+
+      function t(key) {
+        return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+      }
+
+      const offlineBanner = document.getElementById('offline-banner');
+      const pwaInstallLobbyBtn = document.getElementById('pwa-install-lobby-btn');
+      const pwaInstallHudBtn = document.getElementById('pwa-install-hud-btn');
+      const iosInstallModal = document.getElementById('ios-install-modal');
+      const closeIosGuideBtn = document.getElementById('close-ios-guide-btn');
+      const shareInviteBtn = document.getElementById('share-invite-btn');
+      const toggleQrBtn = document.getElementById('toggle-qr-btn');
+      const qrPanel = document.getElementById('qr-panel');
+      const qrCanvas = document.getElementById('qr-canvas');
+      const submitClueBtn = document.getElementById('submit-clue-btn');
+
+      // Telegram Mini App Integration
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      const isTelegramMiniApp = Boolean(
+        tg && ((tg.initData && tg.initData.length > 0) || (tg.platform && tg.platform !== 'unknown'))
+      );
+      if (tg) {
+        try { tg.ready(); } catch {}
+        if (isTelegramMiniApp) {
+          try { tg.expand(); } catch {}
+          try { tg.setHeaderColor?.('#16100c'); } catch {}
+          try { tg.setBackgroundColor?.('#16100c'); } catch {}
+          try { tg.disableVerticalSwipes?.(); } catch {}
+        }
+      }
+
+      // PWA Install Lifecycle
+      let deferredInstallPrompt = null;
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+
+      function updateInstallButtons() {
+        const showPrompt = !isStandalone && !isTelegramMiniApp && (!!deferredInstallPrompt || isIOS);
+        const label = deferredInstallPrompt ? t('installApp') : t('installIOS');
+        [pwaInstallLobbyBtn, pwaInstallHudBtn].forEach((btn) => {
+          btn.textContent = label;
+          btn.classList.toggle('hidden', !showPrompt);
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        updateInstallButtons();
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        updateInstallButtons();
+      });
+
+      async function handleInstallClick() {
+        if (deferredInstallPrompt) {
+          await deferredInstallPrompt.prompt();
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice.outcome === 'accepted') {
+            deferredInstallPrompt = null;
+          }
+          updateInstallButtons();
+        } else if (isIOS) {
+          iosInstallModal.classList.remove('hidden');
+        }
+      }
+
+      pwaInstallLobbyBtn.addEventListener('click', handleInstallClick);
+      pwaInstallHudBtn.addEventListener('click', handleInstallClick);
+      closeIosGuideBtn.addEventListener('click', () => iosInstallModal.classList.add('hidden'));
+      iosInstallModal.addEventListener('click', (e) => {
+        if (e.target === iosInstallModal) iosInstallModal.classList.add('hidden');
+      });
+
+      function updateOfflineState() {
+        offlineBanner.textContent = t('offlineBanner');
+        offlineBanner.classList.toggle('hidden', navigator.onLine);
+      }
+      window.addEventListener('online', updateOfflineState);
+      window.addEventListener('offline', updateOfflineState);
+
+      function getInviteUrl() {
+        const base = `${window.location.origin}${window.location.pathname}`;
+        return appState.roomCode ? `${base}?room=${appState.roomCode}` : base;
+      }
+
+      function renderRoomQR() {
+        if (!appState.roomCode || typeof window.qrcode !== 'function') return;
+        const qr = window.qrcode(0, 'M');
+        qr.addData(getInviteUrl());
+        qr.make();
+        const count = qr.getModuleCount();
+        const size = 156;
+        const pad = 10;
+        const cell = (size - pad * 2) / count;
+        const ctx = qrCanvas.getContext('2d');
+        ctx.fillStyle = '#f5ead4';
+        ctx.fillRect(0, 0, size, size);
+        ctx.fillStyle = '#24140a';
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              ctx.fillRect(Math.floor(pad + c * cell), Math.floor(pad + r * cell), Math.ceil(cell), Math.ceil(cell));
+            }
+          }
+        }
+      }
+
+      function applyLanguage(lang) {
+        currentLang = lang;
+        try { localStorage.setItem('wi_lang', lang); } catch {}
+        document.querySelectorAll('.lang-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.lang === lang);
+        });
+
+        document.getElementById('lobby-subtitle').textContent = t('subtitle');
+        document.getElementById('nickname-label').textContent = t('nicknameLabel');
+        nicknameInput.placeholder = t('nicknamePlaceholder');
+        createRoomBtn.textContent = t('createRoom');
+        document.getElementById('or-join-divider').textContent = t('orJoin');
+        document.getElementById('room-code-label').textContent = t('roomCodeLabel');
+        joinRoomBtn.textContent = t('joinRoom');
+        document.getElementById('room-code-heading').textContent = t('roomCodeHeading');
+        copyCodeBtn.textContent = t('copyCode');
+        shareInviteBtn.textContent = t('shareLink');
+        toggleQrBtn.textContent = qrPanel.classList.contains('hidden') ? t('showQR') : t('hideQR');
+        document.getElementById('qr-caption').textContent = t('qrCaption');
+        document.getElementById('roster-heading').textContent = t('posseHeading');
+        leaveLobbyBtn.textContent = t('leave');
+        startGameBtn.textContent = t('startGame');
+        document.getElementById('clues-drawer-title').textContent = t('spokenClues');
+        toggleCluesBtn.textContent = cluesHistoryList.classList.contains('hidden') ? t('show') : t('hide');
+        peekCardBtn.textContent = t('peekCard');
+        muteAudioBtn.textContent = sound.muted ? t('muted') : t('soundOn');
+        clueInput.placeholder = t('cluePlaceholder');
+        submitClueBtn.textContent = t('submitClue');
+        closeParchmentBtn.textContent = t('hideCard');
+        document.getElementById('vote-tally-heading').textContent = t('voteTally');
+        resultsLeaveBtn.textContent = t('returnDoors');
+        playAgainBtn.textContent = t('playAgain');
+        document.getElementById('ios-guide-title').textContent = t('iosTitle');
+        document.getElementById('ios-guide-steps').innerHTML =
+          `<li>${t('iosStep1')}</li><li>${t('iosStep2')}</li><li>${t('iosStep3')}</li>`;
+        closeIosGuideBtn.textContent = t('gotIt');
+        updateInstallButtons();
+        updateOfflineState();
+        if (appState.game && appState.game.players.length > 0) {
+          applySyncedState(appState.game);
+        }
+      }
+
+      document.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
+      });
+
+      const scene3D = new WesternScene(
+        document.getElementById('webgl-container'),
+        (suspectId) => castVote(suspectId),
+        () => toggleParchmentModal(true)
+      );
+
+      // Restore nickname (or auto-fill from Telegram profile) & check room deep links
+      try {
+        const savedName = localStorage.getItem('wi_nickname');
+        if (savedName) nicknameInput.value = savedName;
+      } catch {}
+
+      if (!nicknameInput.value.trim() && isTelegramMiniApp && tg?.initDataUnsafe?.user) {
+        const tgUser = tg.initDataUnsafe.user;
+        const tgName = (tgUser.first_name || tgUser.username || '').trim().slice(0, 16);
+        if (tgName) nicknameInput.value = tgName;
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const rawRoomParam =
+        (isTelegramMiniApp && tg?.initDataUnsafe?.start_param) ||
+        urlParams.get('tgWebAppStartParam') ||
+        urlParams.get('room') ||
+        '';
+      if (rawRoomParam) {
+        const cleanRoom = rawRoomParam
+          .replace(/^room[_-]?/i, '')
+          .toUpperCase()
+          .replace(/[^A-Z]/g, '')
+          .slice(0, 4);
+        if (cleanRoom.length === 4) {
+          roomCodeInput.value = cleanRoom;
+          if (!nicknameInput.value.trim()) nicknameInput.focus();
+        }
+      }
+
+      applyLanguage(currentLang);
+
+      function showLobbyError(msg) {
+        lobbyError.textContent = msg;
+        lobbyError.classList.remove('hidden');
+      }
+      function clearLobbyError() {
+        lobbyError.classList.add('hidden');
+      }
+
+      function generateRoomCode() {
+        const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        let code = '';
+        for (let i = 0; i < 4; i++) {
+          code += letters[Math.floor(Math.random() * letters.length)];
+        }
+        return code;
+      }
+
+      function toggleParchmentModal(forceOpen) {
+        const shouldOpen = forceOpen !== undefined ? forceOpen : !parchmentModal.classList.contains('open');
+        if (shouldOpen) {
+          if (appState.myRole === 'IMPOSTER') {
+            parchmentRoleLabel.textContent = t('roleImpLabel');
+            parchmentSecretText.textContent = 'IMPOSTER';
+            parchmentSecretText.className = 'wanted-secret is-imposter';
+            parchmentNoteText.textContent = t('roleImpNote');
+          } else {
+            parchmentRoleLabel.textContent = t('roleCowboyLabel');
+            parchmentSecretText.textContent = appState.myWord || '---';
+            parchmentSecretText.className = 'wanted-secret is-cowboy';
+            parchmentNoteText.textContent = t('roleCowboyNote');
+          }
+          parchmentModal.classList.add('open');
+          parchmentModal.setAttribute('aria-hidden', 'false');
+        } else {
+          parchmentModal.classList.remove('open');
+          parchmentModal.setAttribute('aria-hidden', 'true');
+        }
+      }
+
+      function showToast(msg) {
+        if (!msg) return;
+        toastNotice.textContent = msg;
+        toastNotice.classList.remove('hidden');
+        clearTimeout(showToast._tid);
+        showToast._tid = setTimeout(() => {
+          toastNotice.classList.add('hidden');
+        }, 4800);
+      }
+
+      function destroyPeerSession() {
+        clearInterval(hostLoopTimer);
+        clearInterval(uiTickTimer);
+        hostLoopTimer = null;
+        uiTickTimer = null;
+        clientConns.clear();
+        if (hostConn) {
+          try { hostConn.close(); } catch {}
+          hostConn = null;
+        }
+        if (peer) {
+          try { peer.destroy(); } catch {}
+          peer = null;
+        }
+      }
+
+      function resetToDoors(errorMessage = '') {
+        destroyPeerSession();
+        appState.isHost = false;
+        appState.roomCode = '';
+        appState.myRole = null;
+        appState.myWord = null;
+        appState.hasPeekedInitially = false;
+        appState.game.phase = 'lobby';
+        appState.game.players = [];
+
+        lobbyOverlay.classList.remove('hidden');
+        lobbyEntryView.classList.remove('hidden');
+        lobbyWaitingView.classList.add('hidden');
+        hudLayer.classList.add('hidden');
+        resultsOverlay.classList.add('hidden');
+        toggleParchmentModal(false);
+        createRoomBtn.disabled = false;
+        joinRoomBtn.disabled = false;
+        scene3D.returnToExterior();
+        if (errorMessage) showLobbyError(errorMessage);
+      }
+
+      // -----------------------------------------------------------------------
+      // HOST AUTHORITATIVE LOGIC
+      // -----------------------------------------------------------------------
+      function createPeerConfig() {
+        return {
+          debug: 1,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+          }
+        };
+      }
+
+      function hostBroadcast(msg) {
+        for (const conn of clientConns.values()) {
+          if (conn.open) {
+            try { conn.send(msg); } catch {}
+          }
+        }
+      }
+
+      function hostSyncState() {
+        const payload = { type: 'state:sync', state: appState.game };
+        hostBroadcast(payload);
+        applySyncedState(appState.game);
+      }
+
+      function startHostGameRound() {
+        const activePlayers = appState.game.players.filter((p) => p.status === 'active');
+        if (activePlayers.length < 4) return;
+
+        // Pick random Imposter & Secret Word
+        const imposter = activePlayers[Math.floor(Math.random() * activePlayers.length)];
+        const word = SECRET_WORDS[Math.floor(Math.random() * SECRET_WORDS.length)];
+        hostPrivateSecrets.imposterId = imposter.id;
+        hostPrivateSecrets.secretWord = word;
+
+        // Reset game round state
+        appState.game.phase = 'dealing';
+        appState.game.round = 1;
+        appState.game.turnOrder = activePlayers.map((p) => p.id);
+        appState.game.turnIndex = 0;
+        appState.game.currentTurnPlayerId = appState.game.turnOrder[0];
+        appState.game.clues = [];
+        appState.game.votes = {};
+        appState.game.votedPlayerIds = [];
+        appState.game.winner = null;
+        appState.game.revealImposterId = null;
+        appState.game.revealWord = null;
+        appState.game.notice = 'Dealing Wanted parchment cards across the table...';
+
+        // Deliver PRIVATE role messages so Imposter never gets the word!
+        for (const p of activePlayers) {
+          const isImp = p.id === imposter.id;
+          const rolePayload = {
+            type: 'role:assign',
+            role: isImp ? 'IMPOSTER' : 'COWBOY',
+            word: isImp ? null : word
+          };
+          if (p.id === appState.myId) {
+            receivePrivateRole(rolePayload);
+          } else {
+            const conn = clientConns.get(p.id);
+            if (conn && conn.open) conn.send(rolePayload);
+          }
+        }
+
+        hostSyncState();
+
+        // After card deal animation (3.2s), start Round 1 Turn 1
+        setTimeout(() => {
+          if (!appState.isHost || appState.game.phase !== 'dealing') return;
+          appState.game.phase = 'playing';
+          appState.game.turnEndsAt = Date.now() + 60000;
+          appState.game.notice = '';
+          hostSyncState();
+        }, 3200);
+      }
+
+      function hostAdvanceTurn() {
+        const order = appState.game.turnOrder;
+        const isActive = (pid) => {
+          const pl = appState.game.players.find((p) => p.id === pid);
+          return pl && pl.status === 'active';
+        };
+
+        const activeRemaining = appState.game.players.filter((p) => p.status === 'active');
+        // Check if Imposter was kicked or too few players remain
+        if (!isActive(hostPrivateSecrets.imposterId)) {
+          hostConcludeWithImposterKicked();
+          return;
+        }
+        if (activeRemaining.length < 3) {
+          // Proceed directly to voting with remaining players
+          hostStartVoting('Too many cowboys left the table — heading straight to High Noon Vote!');
+          return;
+        }
+
+        let nextIdx = appState.game.turnIndex + 1;
+        let nextRound = appState.game.round;
+
+        // Find next active player clockwise
+        while (true) {
+          if (nextIdx >= order.length) {
+            nextIdx = 0;
+            nextRound += 1;
+          }
+          if (nextRound > appState.game.maxRounds) {
+            hostStartVoting('All 3 rounds complete! Click a cowboy to cast your vote.');
+            return;
+          }
+          if (isActive(order[nextIdx])) break;
+          nextIdx += 1;
+        }
+
+        appState.game.round = nextRound;
+        appState.game.turnIndex = nextIdx;
+        appState.game.currentTurnPlayerId = order[nextIdx];
+        appState.game.turnEndsAt = Date.now() + 60000;
+        hostSyncState();
+      }
+
+      function hostStartVoting(noticeText) {
+        appState.game.phase = 'voting';
+        appState.game.currentTurnPlayerId = null;
+        appState.game.votes = {};
+        appState.game.votedPlayerIds = [];
+        appState.game.voteEndsAt = Date.now() + 45000;
+        appState.game.notice = noticeText || '';
+        hostSyncState();
+      }
+
+      function hostConcludeWithImposterKicked() {
+        appState.game.phase = 'results';
+        appState.game.winner = 'COWBOYS';
+        appState.game.revealImposterId = hostPrivateSecrets.imposterId;
+        appState.game.revealWord = hostPrivateSecrets.secretWord;
+        appState.game.notice = 'The Imposter failed to answer in time and fled the saloon!';
+        hostSyncState();
+      }
+
+      function hostTallyVotesAndFinish() {
+        const activePlayers = appState.game.players.filter((p) => p.status === 'active');
+        const counts = new Map();
+        for (const p of activePlayers) counts.set(p.id, 0);
+
+        for (const suspectId of Object.values(appState.game.votes)) {
+          if (counts.has(suspectId)) {
+            counts.set(suspectId, counts.get(suspectId) + 1);
+          }
+        }
+
+        let topCount = -1;
+        let topIds = [];
+        for (const [pid, cnt] of counts.entries()) {
+          if (cnt > topCount) {
+            topCount = cnt;
+            topIds = [pid];
+          } else if (cnt === topCount) {
+            topIds.push(pid);
+          }
+        }
+
+        // Strict majority/plurality caught the Imposter
+        const caughtImposter = topCount > 0 && topIds.length === 1 && topIds[0] === hostPrivateSecrets.imposterId;
+
+        appState.game.phase = 'results';
+        appState.game.winner = caughtImposter ? 'COWBOYS' : 'IMPOSTER';
+        appState.game.revealImposterId = hostPrivateSecrets.imposterId;
+        appState.game.revealWord = hostPrivateSecrets.secretWord;
+        appState.game.notice = topIds.length > 1 ? 'The posse split the vote in a standoff!' : '';
+        hostSyncState();
+      }
+
+      function hostProcessMessage(senderId, msg) {
+        if (!msg || typeof msg.type !== 'string') return;
+
+        if (msg.type === 'player:join') {
+          if (appState.game.phase !== 'lobby') {
+            const c = clientConns.get(senderId);
+            if (c && c.open) c.send({ type: 'error:join', message: 'That saloon table is already mid-game.' });
+            return;
+          }
+          if (appState.game.players.length >= 8) {
+            const c = clientConns.get(senderId);
+            if (c && c.open) c.send({ type: 'error:join', message: 'The saloon table is full (8 cowboys max).' });
+            return;
+          }
+          const cleanName = String(msg.name || 'Cowboy').trim().slice(0, 16) || 'Cowboy';
+          if (!appState.game.players.some((p) => p.id === senderId)) {
+            appState.game.players.push({ id: senderId, name: cleanName, status: 'active' });
+          }
+          hostSyncState();
+        }
+
+        if (msg.type === 'clue:submit') {
+          if (appState.game.phase !== 'playing') return;
+          if (senderId !== appState.game.currentTurnPlayerId) return;
+          const cleanWord = String(msg.word || '').trim().split(/\s+/)[0].slice(0, 24);
+          if (!cleanWord) return;
+
+          const player = appState.game.players.find((p) => p.id === senderId);
+          if (!player) return;
+
+          const clueEntry = {
+            round: appState.game.round,
+            playerId: senderId,
+            playerName: player.name,
+            word: cleanWord
+          };
+          appState.game.clues.push(clueEntry);
+          appState.game.notice = '';
+          hostBroadcast({ type: 'clue:spoken', clue: clueEntry });
+          handleSpokenClueLocally(clueEntry);
+          hostAdvanceTurn();
+        }
+
+        if (msg.type === 'vote:cast') {
+          if (appState.game.phase !== 'voting') return;
+          const voter = appState.game.players.find((p) => p.id === senderId && p.status === 'active');
+          const suspect = appState.game.players.find((p) => p.id === msg.suspectId && p.status === 'active');
+          if (!voter || !suspect || voter.id === suspect.id) return;
+
+          appState.game.votes[senderId] = suspect.id;
+          appState.game.votedPlayerIds = Object.keys(appState.game.votes);
+
+          const activeCount = appState.game.players.filter((p) => p.status === 'active').length;
+          if (appState.game.votedPlayerIds.length >= activeCount) {
+            hostTallyVotesAndFinish();
+          } else {
+            hostSyncState();
+          }
+        }
+      }
+
+      function startHostLoop() {
+        clearInterval(hostLoopTimer);
+        hostLoopTimer = setInterval(() => {
+          if (!appState.isHost) return;
+          const now = Date.now();
+          if (appState.game.phase === 'playing' && now >= appState.game.turnEndsAt) {
+            const afkId = appState.game.currentTurnPlayerId;
+            const afkPlayer = appState.game.players.find((p) => p.id === afkId);
+            if (afkPlayer && afkPlayer.status === 'active') {
+              afkPlayer.status = 'kicked';
+              appState.game.notice = `${afkPlayer.name} froze for 60s and was thrown out of the saloon!`;
+              hostBroadcast({ type: 'player:kicked', playerId: afkId, name: afkPlayer.name });
+              if (afkId === appState.myId) {
+                showToast('You failed to submit a clue within 60 seconds and were kicked.');
+              }
+            }
+            hostAdvanceTurn();
+          } else if (appState.game.phase === 'voting' && now >= appState.game.voteEndsAt) {
+            hostTallyVotesAndFinish();
+          }
+        }, 500);
+      }
+
+      // -----------------------------------------------------------------------
+      // CLIENT & SHARED STATE SYNC
+      // -----------------------------------------------------------------------
+      function receivePrivateRole(payload) {
+        appState.myRole = payload.role;
+        appState.myWord = payload.word;
+        appState.hasPeekedInitially = false;
+      }
+
+      function handleSpokenClueLocally(clue) {
+        scene3D.showSpeechBubble(clue.playerId, clue.playerName, clue.word);
+      }
+
+      let previousPhase = 'lobby';
+      let previousPlayersSignature = '';
+
+      function applySyncedState(state) {
+        appState.game = state;
+
+        // 1. Lobby Roster Rendering
+        if (state.phase === 'lobby') {
+          displayRoomCode.textContent = appState.roomCode;
+          renderRoomQR();
+          const count = state.players.length;
+          rosterCountLabel.textContent =
+            currentLang === 'uz'
+              ? (count < 4 ? `${count} / 4 kamida` : `${count} o'yinchi tayyor`)
+              : (count < 4 ? `${count} / 4 minimum` : `${count} cowboys ready`);
+          lobbyRoster.innerHTML = '';
+          state.players.forEach((p, idx) => {
+            const li = document.createElement('li');
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = p.name + (p.id === appState.myId ? (currentLang === 'uz' ? ' (Siz)' : ' (You)') : '');
+            const metaSpan = document.createElement('span');
+            metaSpan.className = 'roster-meta';
+            metaSpan.textContent = idx === 0 ? 'Host' : (currentLang === 'uz' ? 'Tayyor' : 'Ready');
+            li.appendChild(nameSpan);
+            li.appendChild(metaSpan);
+            lobbyRoster.appendChild(li);
+          });
+
+          if (appState.isHost) {
+            startGameBtn.classList.remove('hidden');
+            startGameBtn.disabled = count < 4;
+            waitingHint.textContent =
+              currentLang === 'uz'
+                ? (count < 4 ? `Boshlash uchun yana ${4 - count} ta do'stingiz kerak (kamida 4).` : "Hammasi tayyor! Saloon eshiklarini ochib o'yinni boshlang.")
+                : (count < 4 ? `Need ${4 - count} more cowboy${4 - count === 1 ? '' : 's'} to start (minimum 4).` : 'Posse is ready. Push open the swinging doors to start!');
+          } else {
+            startGameBtn.classList.add('hidden');
+            waitingHint.textContent =
+              currentLang === 'uz'
+                ? "Xona egasi o'yinni boshlashini kuting..."
+                : 'Waiting for the Room Host to push open the saloon doors...';
+          }
+          previousPhase = 'lobby';
+          return;
+        }
+
+        // 2. Transition from Lobby -> Inside Saloon
+        if (previousPhase === 'lobby' && state.phase !== 'lobby') {
+          lobbyOverlay.classList.add('hidden');
+          hudLayer.classList.remove('hidden');
+          scene3D.enterSaloon();
+        }
+
+        // Rebuild 3D seats if players list changed or entering dealing
+        const sig = state.players.map((p) => p.id).join(',');
+        if (sig !== previousPlayersSignature || (state.phase === 'dealing' && previousPhase !== 'dealing')) {
+          previousPlayersSignature = sig;
+          scene3D.syncPlayers(state.players, appState.myId);
+          if (state.phase === 'dealing') {
+            scene3D.clearSpeechBubbles();
+            scene3D.selectedVoteId = null;
+            resultsOverlay.classList.add('hidden');
+            scene3D.triggerCardDeal();
+          }
+        }
+
+        // Automatically peek Wanted-poster parchment briefly on deal
+        if (state.phase === 'dealing' && !appState.hasPeekedInitially && appState.myRole) {
+          appState.hasPeekedInitially = true;
+          setTimeout(() => {
+            if (appState.game.phase === 'dealing' || appState.game.phase === 'playing') {
+              toggleParchmentModal(true);
+            }
+          }, 1250);
+        }
+
+        if (state.notice) showToast(state.notice);
+
+        // Update 3D character states & labels
+        scene3D.updateUIState(state);
+
+        // Update Top HUD & Clues Ledger
+        hudRoomTag.textContent = `${currentLang === 'uz' ? 'Xona' : 'Room'} ${appState.roomCode}`;
+        if (state.phase === 'dealing') {
+          hudPhaseTag.textContent = currentLang === 'uz' ? 'Kartalar' : 'Dealing Cards';
+        } else if (state.phase === 'playing') {
+          hudPhaseTag.textContent = currentLang === 'uz' ? `${state.round}-raund / ${state.maxRounds}` : `Round ${state.round} of ${state.maxRounds}`;
+        } else if (state.phase === 'voting') {
+          hudPhaseTag.textContent = currentLang === 'uz' ? 'Ovoz Berish' : 'High Noon Vote';
+        } else {
+          hudPhaseTag.textContent = currentLang === 'uz' ? 'Natija' : 'Showdown';
+        }
+
+        if (state.clues.length > 0 && state.phase !== 'lobby') {
+          cluesDrawer.classList.remove('hidden');
+          cluesHistoryList.innerHTML = '';
+          for (const c of state.clues) {
+            const li = document.createElement('li');
+            const sp = document.createElement('span');
+            sp.className = 'clue-speaker';
+            sp.textContent = `R${c.round} · ${c.playerName}`;
+            const wd = document.createElement('span');
+            wd.className = 'clue-text';
+            wd.textContent = c.word;
+            li.appendChild(sp);
+            li.appendChild(wd);
+            cluesHistoryList.appendChild(li);
+          }
+          cluesHistoryList.scrollTop = cluesHistoryList.scrollHeight;
+        } else {
+          cluesDrawer.classList.add('hidden');
+        }
+
+        peekCardBtn.classList.toggle('hidden', state.phase === 'results');
+
+        const me = state.players.find((p) => p.id === appState.myId);
+        const amKicked = me && me.status === 'kicked';
+
+        // Bottom Dock Controls
+        clueForm.classList.add('hidden');
+        voteStrip.classList.add('hidden');
+
+        if (state.phase === 'dealing') {
+          hudTurnTitle.textContent = t('dealingTitle');
+          hudTurnSub.textContent = t('dealingSub');
+        } else if (state.phase === 'playing') {
+          const activePlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
+          const isMyTurn = state.currentTurnPlayerId === appState.myId && !amKicked;
+          if (amKicked) {
+            hudTurnTitle.textContent = t('kickedTitle');
+            hudTurnSub.textContent = t('kickedSub');
+          } else if (isMyTurn) {
+            hudTurnTitle.textContent = t('yourTurnTitle');
+            hudTurnSub.textContent = appState.myRole === 'IMPOSTER' ? t('bluffSub') : t('cowboySub');
+            clueForm.classList.remove('hidden');
+            clueInput.focus();
+          } else {
+            hudTurnTitle.textContent = currentLang === 'uz'
+              ? `${activePlayer ? activePlayer.name : 'Kovboy'} navbati`
+              : `${activePlayer ? activePlayer.name : 'Cowboy'}'s Turn`;
+            hudTurnSub.textContent = `${t('waitSub')}`;
+          }
+        } else if (state.phase === 'voting') {
+          const activeSuspects = state.players.filter((p) => p.status === 'active' && p.id !== appState.myId);
+          const totalActive = state.players.filter((p) => p.status === 'active').length;
+          const castCount = state.votedPlayerIds ? state.votedPlayerIds.length : 0;
+
+          if (amKicked) {
+            hudTurnTitle.textContent = currentLang === 'uz' ? 'Ovoz Berish Ketmoqda' : 'High Noon Vote in Progress';
+            hudTurnSub.textContent = `${castCount} / ${totalActive}`;
+          } else {
+            hudTurnTitle.textContent = scene3D.selectedVoteId ? t('voteLocked') : t('votePrompt');
+            hudTurnSub.textContent = `${castCount} / ${totalActive} ${currentLang === 'uz' ? 'ovoz berildi' : 'votes cast'}`;
+            voteStrip.classList.remove('hidden');
+            voteStrip.innerHTML = '';
+            for (const s of activeSuspects) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'btn btn-sm' + (scene3D.selectedVoteId === s.id ? ' btn-danger' : '');
+              b.textContent = s.name;
+              b.addEventListener('click', () => castVote(s.id));
+              voteStrip.appendChild(b);
+            }
+          }
+        } else if (state.phase === 'results') {
+          toggleParchmentModal(false);
+          renderResultsModal(state);
+        }
+
+        previousPhase = state.phase;
+        updateLiveCountdown();
+      }
+
+      function renderResultsModal(state) {
+        const imposterPlayer = state.players.find((p) => p.id === state.revealImposterId);
+        const impName = imposterPlayer ? imposterPlayer.name : 'Unknown';
+        const cowboysWon = state.winner === 'COWBOYS';
+
+        if (previousPhase !== 'results') {
+          sound.playShowdownChord(cowboysWon);
+        }
+
+        resultsHeadline.textContent = cowboysWon ? t('cowboysWin') : t('imposterWin');
+        resultsSummary.innerHTML =
+          currentLang === 'uz'
+            ? `<strong>${escapeHtml(impName)}</strong> Josus (Imposter) edi. Maxfiy so'z: <strong>${escapeHtml(state.revealWord || '---')}</strong>.`
+            : `<strong>${escapeHtml(impName)}</strong> was the Imposter. The secret word was <strong>${escapeHtml(state.revealWord || '---')}</strong>.`;
+
+        // Tally counts per suspect
+        const counts = new Map();
+        for (const p of state.players) counts.set(p.id, 0);
+        for (const suspectId of Object.values(state.votes || {})) {
+          counts.set(suspectId, (counts.get(suspectId) || 0) + 1);
+        }
+
+        resultsVotesList.innerHTML = '';
+        for (const p of state.players) {
+          const li = document.createElement('li');
+          const left = document.createElement('span');
+          const roleTag = p.id === state.revealImposterId ? ' (Imposter)' : '';
+          left.textContent = p.name + roleTag;
+          if (p.id === state.revealImposterId) left.style.color = '#f87171';
+
+          const right = document.createElement('span');
+          right.className = 'tabular-num';
+          const vCount = counts.get(p.id) || 0;
+          right.textContent = p.status === 'kicked' ? 'Kicked (AFK)' : `${vCount} vote${vCount === 1 ? '' : 's'}`;
+          li.appendChild(left);
+          li.appendChild(right);
+          resultsVotesList.appendChild(li);
+        }
+
+        playAgainBtn.classList.toggle('hidden', !appState.isHost);
+        resultsOverlay.classList.remove('hidden');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function updateLiveCountdown() {
+        const phase = appState.game.phase;
+        let targetTime = 0;
+        if (phase === 'playing') targetTime = appState.game.turnEndsAt;
+        else if (phase === 'voting') targetTime = appState.game.voteEndsAt;
+        else {
+          hudTimer.textContent = '--';
+          hudTimer.classList.remove('urgent');
+          return;
+        }
+        const secs = Math.max(0, Math.ceil((targetTime - Date.now()) / 1000));
+        hudTimer.textContent = `${secs}s`;
+        hudTimer.classList.toggle('urgent', secs <= 10);
+
+        if (secs <= 10 && secs > 0 && secs !== lastTickSecond) {
+          lastTickSecond = secs;
+          if (phase === 'playing' && appState.game.currentTurnPlayerId === appState.myId) {
+            sound.playTick();
+          }
+        }
+      }
+
+      function castVote(suspectId) {
+        if (appState.game.phase !== 'voting') return;
+        const me = appState.game.players.find((p) => p.id === appState.myId);
+        if (!me || me.status !== 'active' || suspectId === appState.myId) return;
+
+        scene3D.selectedVoteId = suspectId;
+        scene3D.updateUIState(appState.game);
+        sound.playVoteClick();
+
+        if (appState.isHost) {
+          hostProcessMessage(appState.myId, { type: 'vote:cast', suspectId });
+        } else if (hostConn && hostConn.open) {
+          hostConn.send({ type: 'vote:cast', suspectId });
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // ROOM CREATION & JOINING (PeerJS)
+      // -----------------------------------------------------------------------
+      function createRoom() {
+        clearLobbyError();
+        const nick = nicknameInput.value.trim();
+        if (!nick) {
+          showLobbyError('Enter your Cowboy Nickname before creating a table.');
+          nicknameInput.focus();
+          return;
+        }
+        try { localStorage.setItem('wi_nickname', nick); } catch {}
+        appState.myName = nick;
+        createRoomBtn.disabled = true;
+        joinRoomBtn.disabled = true;
+
+        const attemptCreate = (retriesLeft) => {
+          const code = generateRoomCode();
+          const peerId = PEER_PREFIX + code;
+          const p = new Peer(peerId, createPeerConfig());
+
+          p.on('open', (id) => {
+            peer = p;
+            appState.isHost = true;
+            appState.roomCode = code;
+            appState.myId = id;
+            appState.game = {
+              phase: 'lobby',
+              round: 1,
+              maxRounds: 3,
+              players: [{ id, name: nick, status: 'active' }],
+              turnOrder: [],
+              turnIndex: 0,
+              currentTurnPlayerId: null,
+              turnEndsAt: 0,
+              voteEndsAt: 0,
+              clues: [],
+              votes: {},
+              votedPlayerIds: [],
+              winner: null,
+              revealImposterId: null,
+              revealWord: null,
+              notice: ''
+            };
+
+            lobbyEntryView.classList.add('hidden');
+            lobbyWaitingView.classList.remove('hidden');
+            startHostLoop();
+            uiTickTimer = setInterval(updateLiveCountdown, 250);
+            applySyncedState(appState.game);
+          });
+
+          p.on('connection', (conn) => {
+            conn.on('data', (data) => {
+              if (data && data.type === 'player:join') {
+                clientConns.set(conn.peer, conn);
+              }
+              hostProcessMessage(conn.peer, data);
+            });
+            conn.on('close', () => {
+              clientConns.delete(conn.peer);
+              const idx = appState.game.players.findIndex((pl) => pl.id === conn.peer);
+              if (idx !== -1) {
+                const leftPlayer = appState.game.players[idx];
+                if (appState.game.phase === 'lobby') {
+                  appState.game.players.splice(idx, 1);
+                  hostSyncState();
+                } else if (leftPlayer.status === 'active') {
+                  leftPlayer.status = 'kicked';
+                  appState.game.notice = `${leftPlayer.name} rode out of town (disconnected).`;
+                  if (appState.game.currentTurnPlayerId === leftPlayer.id && appState.game.phase === 'playing') {
+                    hostAdvanceTurn();
+                  } else {
+                    hostSyncState();
+                  }
+                }
+              }
+            });
+          });
+
+          p.on('error', (err) => {
+            if (err.type === 'unavailable-id' && retriesLeft > 0) {
+              p.destroy();
+              attemptCreate(retriesLeft - 1);
+            } else {
+              p.destroy();
+              resetToDoors(`Could not open saloon room (${err.type || 'network error'}). Please try again.`);
+            }
+          });
+        };
+
+        attemptCreate(4);
+      }
+
+      function joinRoom() {
+        clearLobbyError();
+        const nick = nicknameInput.value.trim();
+        const code = roomCodeInput.value.trim().toUpperCase().replace(/[^A-Z]/g, '');
+        if (!nick) {
+          showLobbyError('Enter your Cowboy Nickname first.');
+          nicknameInput.focus();
+          return;
+        }
+        if (code.length !== 4) {
+          showLobbyError('Enter a valid 4-letter Room Code.');
+          roomCodeInput.focus();
+          return;
+        }
+        try { localStorage.setItem('wi_nickname', nick); } catch {}
+        appState.myName = nick;
+        appState.roomCode = code;
+        createRoomBtn.disabled = true;
+        joinRoomBtn.disabled = true;
+
+        const p = new Peer(undefined, createPeerConfig());
+        let joined = false;
+        const connectTimeout = setTimeout(() => {
+          if (!joined) {
+            resetToDoors(`Room "${code}" did not respond. Verify the 4-letter code and try again.`);
+          }
+        }, 9000);
+
+        p.on('open', (myId) => {
+          peer = p;
+          appState.isHost = false;
+          appState.myId = myId;
+          const targetHostId = PEER_PREFIX + code;
+          hostConn = p.connect(targetHostId, { reliable: true });
+
+          hostConn.on('open', () => {
+            joined = true;
+            clearTimeout(connectTimeout);
+            lobbyEntryView.classList.add('hidden');
+            lobbyWaitingView.classList.remove('hidden');
+            uiTickTimer = setInterval(updateLiveCountdown, 250);
+            hostConn.send({ type: 'player:join', name: nick });
+          });
+
+          hostConn.on('data', (msg) => {
+            if (!msg || typeof msg.type !== 'string') return;
+            if (msg.type === 'error:join') {
+              resetToDoors(msg.message);
+            } else if (msg.type === 'role:assign') {
+              receivePrivateRole(msg);
+            } else if (msg.type === 'state:sync') {
+              applySyncedState(msg.state);
+            } else if (msg.type === 'clue:spoken') {
+              handleSpokenClueLocally(msg.clue);
+            } else if (msg.type === 'player:kicked') {
+              if (msg.playerId === appState.myId) {
+                showToast('You failed to submit a clue within 60s and were kicked.');
+              }
+            }
+          });
+
+          hostConn.on('close', () => {
+            if (joined) {
+              resetToDoors('The Room Host closed the saloon table.');
+            }
+          });
+
+          hostConn.on('error', () => {
+            clearTimeout(connectTimeout);
+            resetToDoors(`Unable to reach Room "${code}".`);
+          });
+        });
+
+        p.on('error', (err) => {
+          clearTimeout(connectTimeout);
+          resetToDoors(`Connection failed (${err.type || 'peer error'}).`);
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // UI EVENT BINDINGS
+      // -----------------------------------------------------------------------
+      createRoomBtn.addEventListener('click', createRoom);
+      joinRoomBtn.addEventListener('click', joinRoom);
+      roomCodeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinRoom();
+      });
+
+      async function copyText(str) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(str);
+            return true;
+          } catch {}
+        }
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = str;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return ok;
+        } catch {
+          return false;
+        }
+      }
+
+      copyCodeBtn.addEventListener('click', async () => {
+        if (!appState.roomCode) return;
+        const ok = await copyText(appState.roomCode);
+        if (ok) {
+          copyCodeBtn.textContent = t('copied');
+          setTimeout(() => { copyCodeBtn.textContent = t('copyCode'); }, 1600);
+        }
+      });
+
+      shareInviteBtn.addEventListener('click', async () => {
+        if (!appState.roomCode) return;
+        const url = getInviteUrl();
+        const text =
+          currentLang === 'uz'
+            ? `Western Imposter o'yiniga qo'shiling! Xona kodi: ${appState.roomCode}`
+            : `Join my Western Imposter saloon table! Room code: ${appState.roomCode}`;
+        if (isTelegramMiniApp && typeof tg?.openTelegramLink === 'function') {
+          copyText(url);
+          tg.openTelegramLink(
+            `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+          );
+          return;
+        }
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: 'Western Imposter', text, url });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        const ok = await copyText(url);
+        if (ok) {
+          shareInviteBtn.textContent = t('linkCopied');
+          setTimeout(() => { shareInviteBtn.textContent = t('shareLink'); }, 1800);
+        }
+      });
+
+      toggleQrBtn.addEventListener('click', () => {
+        const hidden = qrPanel.classList.toggle('hidden');
+        toggleQrBtn.textContent = hidden ? t('showQR') : t('hideQR');
+        if (!hidden) renderRoomQR();
+      });
+
+      leaveLobbyBtn.addEventListener('click', () => resetToDoors());
+      resultsLeaveBtn.addEventListener('click', () => resetToDoors());
+
+      startGameBtn.addEventListener('click', () => {
+        if (appState.isHost && appState.game.players.length >= 4) {
+          startHostGameRound();
+        }
+      });
+
+      playAgainBtn.addEventListener('click', () => {
+        if (!appState.isHost) return;
+        for (const p of appState.game.players) p.status = 'active';
+        startHostGameRound();
+      });
+
+      peekCardBtn.addEventListener('click', () => toggleParchmentModal());
+      closeParchmentBtn.addEventListener('click', () => toggleParchmentModal(false));
+      parchmentModal.addEventListener('click', (e) => {
+        if (e.target === parchmentModal) toggleParchmentModal(false);
+      });
+
+      muteAudioBtn.addEventListener('click', () => {
+        const muted = sound.toggleMute();
+        muteAudioBtn.textContent = muted ? t('muted') : t('soundOn');
+      });
+
+      toggleCluesBtn.addEventListener('click', () => {
+        const hidden = cluesHistoryList.classList.toggle('hidden');
+        toggleCluesBtn.textContent = hidden ? t('show') : t('hide');
+      });
+
+      clueForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (appState.game.phase !== 'playing') return;
+        const raw = clueInput.value.trim();
+        if (!raw) return;
+
+        // Enforce single clue word
+        const singleWord = raw.split(/\s+/)[0].slice(0, 24);
+        if (appState.myWord && singleWord.toLowerCase() === appState.myWord.toLowerCase()) {
+          showToast('Do not say the secret word itself!');
+          return;
+        }
+
+        clueInput.value = '';
+        if (appState.isHost) {
+          hostProcessMessage(appState.myId, { type: 'clue:submit', word: singleWord });
+        } else if (hostConn && hostConn.open) {
+          hostConn.send({ type: 'clue:submit', word: singleWord });
+        }
+      });
+    </script>
+  </body>
+</html>

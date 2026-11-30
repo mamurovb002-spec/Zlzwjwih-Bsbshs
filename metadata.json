@@ -1,0 +1,6 @@
+{
+  "name": "Western Imposter",
+  "description": "A multiplayer 3D Wild West social deduction game set in an atmospheric saloon.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
